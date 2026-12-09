@@ -5,6 +5,7 @@ import com.sales.maidav.model.user.User;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -26,6 +27,21 @@ public class Quote extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "seller_id", nullable = false)
     private User seller;
+
+    @Column(name = "expires_on")
+    private LocalDate expiresOn;
+
+    public LocalDate getExpiresOn() {
+        return expiresOn;
+    }
+
+    public void setExpiresOn(LocalDate expiresOn) {
+        this.expiresOn = expiresOn;
+    }
+
+    public boolean isExpired() {
+        return expiresOn != null && expiresOn.isBefore(LocalDate.now());
+    }
 
     @Column(name = "quote_number", length = 20)
     private String quoteNumber;

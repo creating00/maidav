@@ -27,6 +27,19 @@
             </div>
 
             <div class="space-y-6 px-6 py-6">
+                <dl class="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
+                    <div class="min-w-0">
+                        <dt class="text-xs uppercase tracking-wide text-slate-500">Creado por</dt>
+                        <dd id="quoteCreatedBy" class="mt-1 break-all text-sm font-semibold text-slate-900" th:text="${quote.seller.email}"></dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs uppercase tracking-wide text-slate-500">Vencimiento</dt>
+                        <dd class="mt-1 text-sm font-semibold" th:classappend="${quote.expired} ? 'text-red-700' : 'text-slate-900'">
+                            <span id="quoteExpiresOn" th:text="${quote.expiresOn != null ? #temporals.format(quote.expiresOn, 'dd/MM/yyyy') : 'Sin vencimiento'}"></span>
+                            <span th:if="${quote.expired}" class="ml-1 text-xs">Vencido</span>
+                        </dd>
+                    </div>
+                </dl>
                 <div class="grid gap-3 sm:grid-cols-3">
                     <div class="rounded-2xl bg-slate-50 px-4 py-3">
                         <p class="text-xs uppercase tracking-wide text-slate-500">Guardado</p>
@@ -204,6 +217,10 @@
             function buildShareText() {
                 return [
                     quoteNumber ? 'Presupuesto ' + quoteNumber : 'Presupuesto Maidav',
+                    'Creado por: ' + document.getElementById('quoteCreatedBy').textContent.trim(),
+                    'Vencimiento: ' + document.getElementById('quoteExpiresOn').textContent.trim(),
+                    'Creado por: ' + document.getElementById('quoteCreatedBy').textContent.trim(),
+                    'Vencimiento: ' + document.getElementById('quoteExpiresOn').textContent.trim(),
                     '',
                     'Productos:',
                     items.map(item => '- ' + item.share).join('\n'),
@@ -221,6 +238,10 @@
                 return {
                     title: quoteNumber ? 'Presupuesto ' + quoteNumber : 'Presupuesto Maidav',
                     subtitle: 'Detalle comercial listo para reenviar',
+                    createdBy: document.getElementById('quoteCreatedBy').textContent.trim(),
+                    expiresOn: document.getElementById('quoteExpiresOn').textContent.trim(),
+                    createdBy: document.getElementById('quoteCreatedBy').textContent.trim(),
+                    expiresOn: document.getElementById('quoteExpiresOn').textContent.trim(),
                     number: quoteNumber || 'Presupuesto',
                     totalProducts: 'Total estimado: $' + totalAmount,
                     cash: 'Contado: $' + cashAmount,
@@ -297,6 +318,10 @@
                 push(`<text x="754" y="160" fill="#ffffff" font-family="Space Grotesk, Arial, sans-serif" font-size="24" font-weight="700">${escapeXml(model.number)}</text>`);
 
                 push('<text x="56" y="292" fill="#17324a" font-family="Space Grotesk, Arial, sans-serif" font-size="24" font-weight="700">Productos</text>');
+                push(`<text x="56" y="257" fill="#17324a" font-family="Arial, sans-serif" font-size="14">Creado por: ${escapeXml(model.createdBy.slice(0, 90))}</text>`);
+                push(`<text x="56" y="275" fill="#17324a" font-family="Arial, sans-serif" font-size="14">Vencimiento: ${escapeXml(model.expiresOn)}</text>`);
+                push(`<text x="56" y="257" fill="#17324a" font-family="Arial, sans-serif" font-size="14">Creado por: ${escapeXml(model.createdBy.slice(0, 90))}</text>`);
+                push(`<text x="56" y="275" fill="#17324a" font-family="Arial, sans-serif" font-size="14">Vencimiento: ${escapeXml(model.expiresOn)}</text>`);
                 let cursorY = 326;
                 model.items.forEach((item, index) => {
                     push(`<rect x="56" y="${cursorY}" width="968" height="76" rx="24" fill="#ffffff" stroke="#d8dfe6"/>`);

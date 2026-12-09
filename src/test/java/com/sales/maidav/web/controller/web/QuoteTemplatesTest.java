@@ -69,6 +69,13 @@ class QuoteTemplatesTest {
         String seller = render("index", false);
         assertThat(seller).contains("Usar presupuesto", "bg-emerald-50", "Anclado")
                 .doesNotContain("Pasar a Venta", "Anclar como Plantilla", "Desanclar plantilla");
+        assertThat(seller).contains("Creado por", "admin@maidav.com", "seller@maidav.com", "31/12/2026", "Sin vencimiento");
+    }
+
+    @Test
+    void creatorAndExpirationRenderInFormAndDetail() throws Exception {
+        assertThat(render("form", false)).contains("name=\"expiresOn\"", "seller@maidav.com");
+        assertThat(render("detail", false)).contains("admin@maidav.com", "31/12/2026", "Vencimiento");
     }
 
     @Test
@@ -124,6 +131,12 @@ class QuoteTemplatesTest {
             Quote pinned = quote(8L, admin, true);
             model.addAttribute("lowStockCount", 0);
             model.addAttribute("currentPath", "/quotes");
+            model.addAttribute("_csrf", new org.springframework.security.web.csrf.DefaultCsrfToken(
+                    "X-CSRF-TOKEN", "_csrf", "preview-token"));
+            if (page.equals("detail")) {
+                model.addAttribute("quote", pinned);
+                return "pages/quotes/detail";
+            }
             if (page.equals("index")) {
                 User current = new User();
                 current.setEmail(SecurityContextHolder.getContext().getAuthentication().getName());
@@ -153,6 +166,10 @@ class QuoteTemplatesTest {
             model.addAttribute("sourceQuoteNumber", "P-000008");
             model.addAttribute("quoteDraftState", new ObjectMapper().writeValueAsString(
                     Map.of("priceMode", "RETAIL", "rows", rows)));
+            if (page.equals("form")) {
+                model.addAttribute("previewQuoteNumber", "P-000010");
+                return "pages/quotes/form";
+            }
             return "pages/sales/form";
         }
 
@@ -161,6 +178,7 @@ class QuoteTemplatesTest {
             quote.setId(id);
             quote.setSeller(owner);
             quote.setPinned(pinned);
+            if (pinned) quote.setExpiresOn(java.time.LocalDate.of(2026, 12, 31));
             quote.setQuoteNumber("P-00000" + id);
             ReflectionTestUtils.setField(quote, "createdAt", LocalDateTime.of(2026, 11, 24, 10, 0));
             quote.setPriceMode(QuotePriceMode.RETAIL);

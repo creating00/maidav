@@ -40,6 +40,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -96,6 +97,8 @@ public class QuoteDocumentServiceImpl implements QuoteDocumentService {
                 quote.getQuoteNumber(),
                 quote.getPriceMode(),
                 quote.getCreatedAt(),
+                quote.getExpiresOn(),
+                quote.getSeller() != null ? quote.getSeller().getEmail() : null,
                 settings,
                 items,
                 plans,
@@ -108,6 +111,15 @@ public class QuoteDocumentServiceImpl implements QuoteDocumentService {
 
     @Override
     public byte[] generatePreviewPdf(String quoteNumber, QuotePriceMode priceMode, List<QuoteItemInput> inputs) {
+        return generatePreviewPdf(quoteNumber, priceMode, inputs, null, null);
+    }
+
+    @Override
+    public byte[] generatePreviewPdf(String quoteNumber, QuotePriceMode priceMode, List<QuoteItemInput> inputs,
+                                     LocalDate expiresOn, String createdBy) {
+        if (expiresOn != null && expiresOn.isBefore(LocalDate.now())) {
+            throw new InvalidQuoteException("La fecha de vencimiento no puede ser anterior a hoy");
+        }
         if (priceMode == null) {
             throw new InvalidQuoteException("Debe seleccionar el tipo de precio");
         }
@@ -162,6 +174,8 @@ public class QuoteDocumentServiceImpl implements QuoteDocumentService {
                 quoteNumber,
                 priceMode,
                 LocalDateTime.now(),
+                expiresOn,
+                createdBy,
                 settings,
                 items,
                 plans,
@@ -225,6 +239,11 @@ public class QuoteDocumentServiceImpl implements QuoteDocumentService {
         header.addCell(metaCell);
 
         document.add(header);
+        Paragraph author = new Paragraph("Creado por: " + defaultText(model.createdBy(), "No informado"), MUTED_FONT);
+        author.setSpacingBefore(10);
+        document.add(author);
+        document.add(new Paragraph("Vencimiento: " + (model.expiresOn() != null
+                ? model.expiresOn().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) : "Sin vencimiento"), BODY_FONT));
         Paragraph spacer = new Paragraph(" ");
         spacer.setSpacingAfter(10);
         document.add(spacer);
@@ -439,6 +458,8 @@ public class QuoteDocumentServiceImpl implements QuoteDocumentService {
             String quoteNumber,
             QuotePriceMode priceMode,
             LocalDateTime createdAt,
+            LocalDate expiresOn,
+            String createdBy,
             CompanySettings companySettings,
             List<QuotePdfItem> items,
             List<QuotePdfPlan> plans,

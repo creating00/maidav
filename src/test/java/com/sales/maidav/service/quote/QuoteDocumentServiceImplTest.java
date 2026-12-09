@@ -22,6 +22,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
+import com.sales.maidav.model.user.User;
+import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -67,6 +71,10 @@ class QuoteDocumentServiceImplTest {
         ReflectionTestUtils.setField(service, "uploadDir", tempDir.toString());
 
         Quote quote = new Quote();
+        User creator = new User();
+        creator.setEmail("vendedor@maidav.com");
+        quote.setSeller(creator);
+        quote.setExpiresOn(LocalDate.of(2026, 12, 31));
         quote.setQuoteNumber("P-000002");
         quote.setPriceMode(QuotePriceMode.RETAIL);
         quote.setItemCount(1);
@@ -92,6 +100,21 @@ class QuoteDocumentServiceImplTest {
 
         assertThat(pdf).isNotEmpty();
         assertThat(new String(pdf, 0, 4, StandardCharsets.US_ASCII)).isEqualTo("%PDF");
+        try (PdfReader reader = new PdfReader(pdf)) {
+            assertThat(new PdfTextExtractor(reader).getTextFromPage(1))
+                    .contains("vendedor@maidav.com", "31/12/2026");
+        }
+        Path preview = Files.createDirectories(Path.of("target", "quotes-preview"));
+        Files.write(preview.resolve("quote-metadata.pdf"), pdf);
+    }
+
+    @Test
+    void previewRejectsPastExpiration() {
+        var service = new QuoteDocumentServiceImpl(productRepository, companySettingsService, quoteCalculator);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.generatePreviewPdf("P-1",
+                QuotePriceMode.RETAIL, java.util.List.of(new QuoteItemInput(531L, 1)),
+                LocalDate.now().minusDays(1), "seller@maidav.com"))
+                .isInstanceOf(InvalidQuoteException.class).hasMessageContaining("vencimiento");
     }
 
     @Test

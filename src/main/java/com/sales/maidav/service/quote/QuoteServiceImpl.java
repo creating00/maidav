@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -57,7 +58,16 @@ public class QuoteServiceImpl implements QuoteService {
 
     @Override
     public Quote create(QuotePriceMode priceMode, List<QuoteItemInput> inputs) {
+        return create(priceMode, inputs, null);
+    }
+
+    @Override
+    public Quote create(QuotePriceMode priceMode, List<QuoteItemInput> inputs, LocalDate expiresOn) {
+        if (expiresOn != null && expiresOn.isBefore(LocalDate.now())) {
+            throw new InvalidQuoteException("La fecha de vencimiento no puede ser anterior a hoy");
+        }
         Quote quote = buildQuote(priceMode, inputs);
+        quote.setExpiresOn(expiresOn);
         quoteRepository.save(quote);
         if (quote.getQuoteNumber() == null || quote.getQuoteNumber().isBlank()) {
             quote.setQuoteNumber(formatNumber("P-", quote.getId()));

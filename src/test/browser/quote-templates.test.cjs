@@ -63,6 +63,32 @@ test('seller sees the template first with its pin and use action', () => {
         check(cards[0].textContent.includes('Anclado'), 'Template needs its pin label');
         check(cards[0].querySelector('a[href="/quotes/8/use"]'), 'Template needs its use action');
         check(!document.querySelector('form[action$="/pin"]'), 'Seller must not get pin controls');
+        check(cards[0].textContent.includes('admin@maidav.com'), 'Show the creator of a shared template');
+        check(cards[0].textContent.includes('31/12/2026'), 'Show the expiration date');
+        check(cards[1].textContent.includes('Sin vencimiento'), 'Old quotes must remain readable');
+    `);
+});
+
+test('new quote restores and saves its expiration in the draft', () => {
+    checkInBrowser('form-seller', `
+        const field = document.getElementById('expiresOn');
+        check(field.value === '2099-12-31', 'Restore expiration from draft');
+        check(document.getElementById('quoteCreatedBy').textContent === 'seller@maidav.com', 'Creator must be the logged user');
+        field.value = '2099-12-30';
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+        const draft = JSON.parse(document.getElementById('draftStateInput').value);
+        check(draft.expiresOn === '2099-12-30', 'Draft must preserve changed expiration');
+        field.value = '2000-01-01';
+        check(!field.checkValidity(), 'Reject a past expiration date in the form');
+        field.value = '';
+        check(field.checkValidity(), 'Support no expiration for optional dates');
+    `, `localStorage.setItem('maidav-quote-draft', JSON.stringify({priceMode: 'RETAIL', expiresOn: '2099-12-31', cart: []}));`);
+});
+
+test('detail identifies the original creator and expiration date', () => {
+    checkInBrowser('detail-seller', `
+        check(document.getElementById('quoteCreatedBy').textContent === 'admin@maidav.com', 'Shared quote keeps original creator');
+        check(document.getElementById('quoteExpiresOn').textContent === '31/12/2026', 'Detail shows saved expiration');
     `);
 });
 

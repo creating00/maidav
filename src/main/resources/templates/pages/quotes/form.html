@@ -73,6 +73,19 @@
                  class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
                  th:text="${formError}"></div>
             <input type="hidden" name="draftState" id="draftStateInput" th:value="${draftState}">
+            <div class="quote-panel grid gap-4 rounded-2xl p-5 sm:grid-cols-2">
+                <div class="min-w-0">
+                    <p class="text-sm font-semibold text-slate-700">Creado por</p>
+                    <p id="quoteCreatedBy" class="mt-2 break-all text-sm text-slate-900" th:text="${#authentication.name}"></p>
+                </div>
+                <div>
+                    <label for="expiresOn" class="block text-sm font-semibold text-slate-700">Fecha de vencimiento</label>
+                    <input type="date" id="expiresOn" name="expiresOn" th:value="${expiresOn}"
+                           th:min="${T(java.time.LocalDate).now()}" aria-describedby="expiresOnHelp"
+                           class="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
+                    <p id="expiresOnHelp" class="mt-1 text-xs text-slate-500">Opcional. Dejá el campo vacío para guardar sin vencimiento.</p>
+                </div>
+            </div>
             <div id="calcConfig" class="hidden"
                  th:attr="data-recargo=${calculatorConfig.recargo},data-mult-contado=${calculatorConfig.multContado},data-mult-debito=${calculatorConfig.multDebito},data-dias=${calculatorConfig.dias},data-int-dia=${calculatorConfig.intDia},data-semanas=${calculatorConfig.semanas},data-int-sem=${calculatorConfig.intSem},data-meses-corto=${calculatorConfig.mesesCorto},data-int-mes-corto=${calculatorConfig.intMesCorto},data-meses-largo=${calculatorConfig.mesesLargo},data-int-mes-largo=${calculatorConfig.intMesLargo},data-monthly-long-min-cost=${calculatorConfig.monthlyLongMinCost}"></div>
 
@@ -394,7 +407,7 @@
                         container.appendChild(input);
                     });
                 });
-                const draft = JSON.stringify({priceMode: $('priceMode')?.value || 'RETAIL', cart});
+                const draft = JSON.stringify({priceMode: $('priceMode')?.value || 'RETAIL', expiresOn: $('expiresOn').value, cart});
                 $('draftStateInput').value = draft;
                 localStorage.setItem(draftKey, draft);
             }
@@ -462,6 +475,9 @@
             }
 
             function validate() {
+                if (!$('expiresOn').checkValidity()) {
+                    return 'La fecha de vencimiento no puede ser anterior a hoy.';
+                }
                 return !cart.length ? 'Debe agregar al menos un producto.' :
                     cart.some(item => !item.productId || item.quantity < 1) ? 'Las cantidades del carrito deben ser validas.' : '';
             }
@@ -662,6 +678,8 @@
                 const summary = plans(financingSubtotal());
                 const lines = [
                     'Presupuesto Maidav',
+                    `Creado por: ${$('quoteCreatedBy').textContent.trim()}`,
+                    `Vencimiento: ${$('expiresOn').value ? $('expiresOn').value.split('-').reverse().join('/') : 'Sin vencimiento'}`,
                     `Tipo de precio: ${$('priceMode').value === 'WHOLESALE' ? 'Mayorista' : 'Minorista'}`,
                     '',
                     'Productos:',
@@ -685,6 +703,8 @@
                 return {
                     title: 'Presupuesto Maidav',
                     subtitle: $('priceMode').value === 'WHOLESALE' ? 'Precio mayorista' : 'Precio minorista',
+                    createdBy: $('quoteCreatedBy').textContent.trim(),
+                    expiresOn: $('expiresOn').value ? $('expiresOn').value.split('-').reverse().join('/') : 'Sin vencimiento',
                     number: 'Presupuesto comercial',
                     totalProducts: money(subtotal()),
                     cash: money(summary.cash),
@@ -768,6 +788,8 @@
                 push(`<text x="758" y="156" fill="#ffffff" font-family="Space Grotesk, Arial, sans-serif" font-size="24" font-weight="700">${escapeXml(model.number)}</text>`);
 
                 push('<text x="56" y="292" fill="#17324a" font-family="Space Grotesk, Arial, sans-serif" font-size="24" font-weight="700">Productos</text>');
+                push(`<text x="56" y="257" fill="#17324a" font-family="Arial, sans-serif" font-size="14">Creado por: ${escapeXml(model.createdBy.slice(0, 90))}</text>`);
+                push(`<text x="56" y="275" fill="#17324a" font-family="Arial, sans-serif" font-size="14">Vencimiento: ${escapeXml(model.expiresOn)}</text>`);
                 let cursorY = 326;
                 model.items.forEach((item, index) => {
                     push(`<rect x="56" y="${cursorY}" width="968" height="78" rx="24" fill="#ffffff" stroke="#d8dfe6"/>`);
@@ -856,6 +878,7 @@
                 const text = buildShareText();
                 const payload = new FormData();
                 payload.append('priceMode', $('priceMode').value);
+                payload.append('expiresOn', $('expiresOn').value);
                 cart.forEach(item => {
                     payload.append('productIds', item.productId);
                     payload.append('quantities', String(item.quantity));
@@ -933,6 +956,7 @@
                 try {
                     const draft = JSON.parse(raw);
                     if (draft.priceMode) $('priceMode').value = draft.priceMode;
+                    if (draft.expiresOn !== undefined) $('expiresOn').value = draft.expiresOn;
                     cart = Array.isArray(draft.cart) ? draft.cart.filter(item => item && catalog.has(String(item.productId))).map(item => ({productId: String(item.productId), quantity: Math.max(1, Math.round(parse(item.quantity)))})) : [];
                     renderCart();
                 } catch (_) {
@@ -1005,6 +1029,7 @@
                 status('Escaner detenido.', null);
             });
             $('priceMode')?.addEventListener('change', renderCart);
+            $('expiresOn').addEventListener('change', renderCart);
             $('shareQuoteBtn')?.addEventListener('click', () => shareQuote().catch(error => {
                 if (error && error.name === 'AbortError') {
                     status('Se cancelo el compartir.', null);

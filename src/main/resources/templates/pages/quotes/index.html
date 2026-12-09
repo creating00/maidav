@@ -85,6 +85,19 @@
                     </div>
                 </div>
 
+                <dl class="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                    <div class="min-w-0">
+                        <dt class="text-xs uppercase tracking-wide text-slate-500">Creado por</dt>
+                        <dd class="mt-1 break-all font-semibold text-slate-900" th:text="${quote.seller.email}"></dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs uppercase tracking-wide text-slate-500">Vencimiento</dt>
+                        <dd class="mt-1 font-semibold" th:classappend="${quote.expired} ? 'text-red-700' : 'text-slate-900'">
+                            <span th:text="${quote.expiresOn != null ? #temporals.format(quote.expiresOn, 'dd/MM/yyyy') : 'Sin vencimiento'}"></span>
+                            <span th:if="${quote.expired}" class="ml-1 text-xs">Vencido</span>
+                        </dd>
+                    </div>
+                </dl>
                 <div class="mt-5 flex items-center justify-between gap-3">
                     <p class="text-sm text-slate-500"
                        th:text="${'Contado $' + quote.cashAmount + ' | Debito $' + quote.debitAmount}">

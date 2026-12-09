@@ -20,6 +20,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -92,7 +93,9 @@ class QuoteServiceImplTest {
             return saved;
         });
 
-        Quote quote = quoteService.create(QuotePriceMode.RETAIL, List.of(new QuoteItemInput(7L, 2)));
+        LocalDate expiresOn = LocalDate.now().plusDays(7);
+        Quote quote = quoteService.create(QuotePriceMode.RETAIL, List.of(new QuoteItemInput(7L, 2)), expiresOn);
+        assertThat(quote.getExpiresOn()).isEqualTo(expiresOn);
 
         assertThat(quote.getSeller()).isEqualTo(seller);
         assertThat(quote.getQuoteNumber()).isEqualTo("P-000014");
@@ -253,6 +256,24 @@ class QuoteServiceImplTest {
         admin.setId(1L);
         when(userRepository.findByEmail("admin@maidav.com")).thenReturn(Optional.of(admin));
         assertThatThrownBy(() -> quoteService.setPinned(8L, true)).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void createRejectsPastExpirationBeforeSaving() {
+        assertThatThrownBy(() -> quoteService.create(QuotePriceMode.RETAIL,
+                List.of(new QuoteItemInput(7L, 1)), LocalDate.now().minusDays(1)))
+                .isInstanceOf(InvalidQuoteException.class).hasMessageContaining("vencimiento");
+        verify(quoteRepository, never()).save(any());
+    }
+
+    @Test
+    void expirationIsInclusiveAndLegacyQuotesHaveNoExpiration() {
+        Quote quote = new Quote();
+        assertThat(quote.isExpired()).isFalse();
+        quote.setExpiresOn(LocalDate.now());
+        assertThat(quote.isExpired()).isFalse();
+        quote.setExpiresOn(LocalDate.now().minusDays(1));
+        assertThat(quote.isExpired()).isTrue();
     }
 
     private void authenticate(String username) {
