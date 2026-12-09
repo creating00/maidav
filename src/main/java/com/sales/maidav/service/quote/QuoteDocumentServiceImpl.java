@@ -126,6 +126,7 @@ public class QuoteDocumentServiceImpl implements QuoteDocumentService {
                 throw new InvalidQuoteException("Las cantidades del carrito deben ser validas");
             }
             Product product = productRepository.findById(input.productId())
+                    .filter(Product::isActive)
                     .orElseThrow(() -> new InvalidQuoteException("Producto no encontrado"));
             BigDecimal unitPrice = QuotePricingSupport.resolveVisibleUnitPrice(product, priceMode);
             BigDecimal financingUnitPrice = QuotePricingSupport.resolveFinancingUnitPrice(product, priceMode);

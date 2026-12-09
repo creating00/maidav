@@ -41,7 +41,7 @@ public class ProductImageExportServiceImpl implements ProductImageExportService 
         int count = 0;
         Path stagedImage = Files.createTempFile("product-image-", ".tmp");
         try (ZipOutputStream zip = new ZipOutputStream(output, StandardCharsets.UTF_8)) {
-            for (Product product : productRepository.findAll()) {
+            for (Product product : productRepository.findAllByActiveTrue()) {
                 if (product.getImagePath() == null || product.getImagePath().isBlank()) {
                     continue;
                 }

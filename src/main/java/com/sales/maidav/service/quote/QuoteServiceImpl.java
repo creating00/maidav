@@ -89,6 +89,7 @@ public class QuoteServiceImpl implements QuoteService {
             }
 
             Product product = productRepository.findById(input.productId())
+                    .filter(Product::isActive)
                     .orElseThrow(() -> new InvalidQuoteException("Producto no encontrado"));
 
             BigDecimal unitPrice = QuotePricingSupport.resolveVisibleUnitPrice(product, priceMode);

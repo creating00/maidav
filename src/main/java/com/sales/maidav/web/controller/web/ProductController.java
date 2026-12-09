@@ -279,8 +279,13 @@ public class ProductController {
 
     @PostMapping("/{id}/delete")
     @PreAuthorize("hasAuthority('PRODUCT_DELETE')")
-    public String delete(@PathVariable Long id) {
-        productService.delete(id);
+    public String delete(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+        try {
+            productService.delete(id);
+            redirectAttributes.addFlashAttribute("successMessage", "Producto dado de baja correctamente");
+        } catch (InvalidProductException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+        }
         return "redirect:/products";
     }
 
