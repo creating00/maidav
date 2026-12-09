@@ -40,6 +40,17 @@ class QuoteDocumentServiceImplTest {
     Path tempDir;
 
     @Test
+    void previewRejectsInactiveProduct() {
+        var product = new com.sales.maidav.model.product.Product();
+        product.setActive(false);
+        when(companySettingsService.getSettings()).thenReturn(new CompanySettings());
+        when(productRepository.findById(531L)).thenReturn(java.util.Optional.of(product));
+        var service = new QuoteDocumentServiceImpl(productRepository, companySettingsService, quoteCalculator);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.generatePreviewPdf("P-1",
+                QuotePriceMode.RETAIL, java.util.List.of(new QuoteItemInput(531L, 1))))
+                .isInstanceOf(InvalidQuoteException.class);
+    }
+    @Test
     void generateQuotePdfSkipsUnsupportedProductImage() throws Exception {
         Path productDir = Files.createDirectories(tempDir.resolve("products"));
         Files.writeString(productDir.resolve("broken.webp"), "not-an-image");

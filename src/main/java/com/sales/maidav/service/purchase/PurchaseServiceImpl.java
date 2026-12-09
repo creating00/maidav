@@ -62,7 +62,7 @@ public class PurchaseServiceImpl implements PurchaseService {
                 throw new InvalidPurchaseException("Seleccione producto y cantidad entera positiva en cada ítem");
             }
             validateAmount(input.getUnitPrice(), "El precio unitario");
-            Product product = productRepository.findById(input.getProductId())
+            Product product = productRepository.findById(input.getProductId()).filter(candidate -> candidate.isActive())
                     .orElseThrow(() -> new InvalidPurchaseException("Producto no encontrado"));
             BigDecimal lineTotal = input.getUnitPrice().multiply(BigDecimal.valueOf(input.getQuantity()));
             validateAmount(lineTotal, "El subtotal");

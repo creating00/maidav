@@ -37,7 +37,7 @@ public class QuoteSaleServiceImpl implements QuoteSaleService {
             if (item.getProduct() == null) {
                 throw new InvalidQuoteException("El artículo " + label + " ya no está disponible");
             }
-            Product product = productRepository.findById(item.getProduct().getId())
+            Product product = productRepository.findById(item.getProduct().getId()).filter(Product::isActive)
                     .orElseThrow(() -> new InvalidQuoteException("El artículo " + label + " ya no está disponible"));
             BigDecimal price;
             try {

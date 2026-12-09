@@ -43,7 +43,7 @@ class ProductImageExportServiceImplTest {
         Files.writeString(uploads.resolve("products/old.jpg"), "obsolete");
         Product product = product("PRD-KDGAJ5PUM", "Colchón matrimonial", "current.jpg");
         product.setStockAvailable(0);
-        when(repository.findAll()).thenReturn(List.of(product, product("P002", "Sin imagen", null)));
+        when(repository.findAllByActiveTrue()).thenReturn(List.of(product, product("P002", "Sin imagen", null)));
 
         Map<String, byte[]> entries = export();
 
@@ -56,7 +56,7 @@ class ProductImageExportServiceImplTest {
     @Test
     void createsSafeDistinctNamesEvenWithCaseInsensitiveCollisions() throws Exception {
         writeImage("a.PNG", "png");
-        when(repository.findAll()).thenReturn(List.of(
+        when(repository.findAllByActiveTrue()).thenReturn(List.of(
                 product("P/1", "Mesa: grande?", "a.PNG"),
                 product("p\\1", "mesa: grande?", "a.PNG")));
 
@@ -66,7 +66,7 @@ class ProductImageExportServiceImplTest {
     @Test
     void avoidsReservedWindowsNamesAndIgnoresDescription() throws Exception {
         writeImage("a.jpg", "jpg");
-        when(repository.findAll()).thenReturn(List.of(product("CON.code", "Colchón".repeat(100), "a.jpg")));
+        when(repository.findAllByActiveTrue()).thenReturn(List.of(product("CON.code", "Colchón".repeat(100), "a.jpg")));
         String name = export().keySet().iterator().next();
         assertThat(name).isEqualTo("_CON.code.jpg");
         assertThat(name.getBytes(StandardCharsets.UTF_8).length).isLessThan(255);
@@ -74,7 +74,7 @@ class ProductImageExportServiceImplTest {
 
     @Test
     void reportsEmptyCatalogAndProductsWithoutImages() {
-        when(repository.findAll()).thenReturn(List.of(product("P001", "Sin imagen", null)));
+        when(repository.findAllByActiveTrue()).thenReturn(List.of(product("P001", "Sin imagen", null)));
         assertThatThrownBy(() -> export()).isInstanceOf(InvalidProductException.class)
                 .hasMessageContaining("No hay imágenes");
     }
@@ -86,20 +86,20 @@ class ProductImageExportServiceImplTest {
         Files.writeString(uploads.resolve("products/broken.webp"), "invalid image content");
         Product available = product("P002", "Disponible", "available.jpg");
         for (String path : List.of("missing.jpg", "../secret.jpg", "../../secret.jpg", "broken.webp")) {
-            when(repository.findAll()).thenReturn(List.of(product("P001", "Producto", path), available));
+            when(repository.findAllByActiveTrue()).thenReturn(List.of(product("P001", "Producto", path), available));
             Map<String, byte[]> entries = export();
             assertThat(entries).containsOnlyKeys("P002.jpg");
             assertJpeg(entries.get("P002.jpg"));
         }
         Product external = product("P003", "Externo", null);
         external.setImagePath("https://example.com/image.jpg");
-        when(repository.findAll()).thenReturn(List.of(external, available));
+        when(repository.findAllByActiveTrue()).thenReturn(List.of(external, available));
         assertThat(export()).containsOnlyKeys("P002.jpg");
     }
 
     @Test
     void reportsNoImagesWhenEveryRegisteredImageIsMissing() {
-        when(repository.findAll()).thenReturn(List.of(product("PRD-9CKQK05H0", "Producto", "missing.jpg")));
+        when(repository.findAllByActiveTrue()).thenReturn(List.of(product("PRD-9CKQK05H0", "Producto", "missing.jpg")));
         assertThatThrownBy(() -> export()).isInstanceOf(InvalidProductException.class)
                 .hasMessage("No hay imágenes de productos para exportar.");
     }
@@ -111,7 +111,7 @@ class ProductImageExportServiceImplTest {
             writeImage(file, format);
             Path originalPath = uploads.resolve("products").resolve(file);
             byte[] original = Files.readAllBytes(originalPath);
-            when(repository.findAll()).thenReturn(List.of(product("PRD-KDGAJ5PUM", "Producto", file)));
+            when(repository.findAllByActiveTrue()).thenReturn(List.of(product("PRD-KDGAJ5PUM", "Producto", file)));
 
             Map<String, byte[]> entries = export();
 
@@ -125,7 +125,7 @@ class ProductImageExportServiceImplTest {
     void convertsTransparentPixelsToWhiteBackground() throws Exception {
         BufferedImage transparent = new BufferedImage(16, 12, BufferedImage.TYPE_INT_ARGB);
         assertThat(ImageIO.write(transparent, "png", uploads.resolve("products/transparent.png").toFile())).isTrue();
-        when(repository.findAll()).thenReturn(List.of(product("P001", "Transparente", "transparent.png")));
+        when(repository.findAllByActiveTrue()).thenReturn(List.of(product("P001", "Transparente", "transparent.png")));
 
         byte[] jpeg = export().get("P001.jpg");
         assertJpeg(jpeg);

@@ -50,7 +50,7 @@ public class CampaignServiceImpl implements CampaignService {
         Set<Long> seen = new HashSet<>();
         for (CampaignForm.Item input : form.getItems()) {
             if (input == null || input.getProductId() == null || input.getDiscountMode() == null || !seen.add(input.getProductId())) throw new InvalidCampaignException("Seleccione productos sin repetir y el tipo de oferta");
-            var product = productRepository.findById(input.getProductId()).orElseThrow(() -> new InvalidCampaignException("Producto no encontrado"));
+            var product = productRepository.findById(input.getProductId()).filter(candidate -> candidate.isActive()).orElseThrow(() -> new InvalidCampaignException("Producto no encontrado"));
             BigDecimal normal = product.getPriceRetail();
             validatePrice(normal);
             BigDecimal value = input.getDiscountValue();
@@ -114,7 +114,7 @@ public class CampaignServiceImpl implements CampaignService {
         CampaignItem item = itemRepository.findById(itemId).orElseThrow(() -> new InvalidCampaignException("Oferta no encontrada"));
         Campaign campaign = lock ? repository.lockForSale(item.getCampaign().getId()).orElseThrow() : item.getCampaign();
         if (campaign.getState() != CampaignFilter.ACTIVE) throw new InvalidCampaignException("La campaña no está activa. Consulte las ofertas disponibles");
-        if (item.getProduct() == null) throw new InvalidCampaignException("El producto ya no está disponible");
+        if (item.getProduct() == null || !item.getProduct().isActive()) throw new InvalidCampaignException("El producto ya no está disponible");
         return new CampaignOffer(item);
     }
 

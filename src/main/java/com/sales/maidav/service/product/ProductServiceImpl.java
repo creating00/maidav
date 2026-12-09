@@ -40,13 +40,14 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public List<Product> findAll() {
-        return productRepository.findAll();
+        return productRepository.findAllByActiveTrue();
     }
 
     @Override
     public Product findById(Long id) {
         return productRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
+                .filter(Product::isActive)
+                .orElseThrow(() -> new InvalidProductException("Producto no encontrado o inactivo"));
     }
 
     @Override
@@ -54,6 +55,7 @@ public class ProductServiceImpl implements ProductService {
         if (product.getProductCode() == null || product.getProductCode().isBlank()) {
             product.setProductCode(generateUniqueProductCode());
         }
+        product.setActive(true);
         validate(product);
         ensureUniqueCode(product.getProvider().getId(), product.getProductCode(), null);
         recalcPrices(product);
@@ -91,12 +93,14 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public void delete(Long id) {
-        productRepository.deleteById(id);
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new InvalidProductException("Producto no encontrado"));
+        product.setActive(false);
     }
 
     @Override
     public long count() {
-        return productRepository.count();
+        return productRepository.countByActiveTrue();
     }
 
     @Override
@@ -116,6 +120,7 @@ public class ProductServiceImpl implements ProductService {
             throw new InvalidProductException("Codigo de barras invalido");
         }
         return productRepository.findByBarcode(normalized)
+                .filter(Product::isActive)
                 .orElseThrow(() -> new InvalidProductException("Producto no encontrado"));
     }
 
@@ -179,8 +184,8 @@ public class ProductServiceImpl implements ProductService {
         }
 
         List<Product> products = providerId == null
-                ? productRepository.findAll()
-                : productRepository.findByProvider_Id(providerId);
+                ? productRepository.findAllByActiveTrue()
+                : productRepository.findByProvider_IdAndActiveTrue(providerId);
 
         if (products.isEmpty()) {
             throw new InvalidProductException("No hay productos para actualizar");

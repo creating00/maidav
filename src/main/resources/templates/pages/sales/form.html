@@ -380,6 +380,19 @@
                                     th:selected="${product.id == item.product.id}"
                                     th:text="${product.productCode + ' - ' + product.description + ' (Stock: ' + product.stockAvailable + ')'}">
                             </option>
+                            <option th:if="${!item.product.active}"
+                                    th:value="${item.product.id}"
+                                    th:data-retail="${item.product.priceRetail}"
+                                    th:data-wholesale="${item.product.priceWholesale}"
+                                    th:data-cost="${item.product.cost}"
+                                    th:data-cost-vat="${item.product.cost * (100 + item.product.vatRate) / 100}"
+                                    th:data-product-code="${item.product.productCode}"
+                                    th:data-description="${item.product.description}"
+                                    th:data-image="${item.product.imagePath}"
+                                    th:data-stock="${item.quantity}"
+                                    data-inactive="true" selected hidden
+                                    th:text="${item.product.productCode + ' - ' + item.product.description + ' (Inactivo)'}">
+                            </option>
                         </select>
                         <div th:replace="~{fragments/product-picker :: combobox}"></div>
                     </td>
@@ -570,6 +583,9 @@
             const draftStateInput = document.getElementById('draftStateInput');
             const editManualInstallmentsData = document.getElementById('editManualInstallmentsData');
             const firstRowTemplate = body.querySelector('tr') ? body.querySelector('tr').cloneNode(true) : null;
+            if (firstRowTemplate) {
+                firstRowTemplate.querySelectorAll('option[data-inactive="true"]').forEach(option => option.remove());
+            }
             const calcConfigEl = document.getElementById('calcConfig');
             const applyCashBtn = document.getElementById('applyCashBtn');
             const applyDebitBtn = document.getElementById('applyDebitBtn');
@@ -2583,6 +2599,10 @@
                 const normalized = normalizeSearchTerm(term);
                 body.querySelectorAll('.product-select').forEach(select => {
                     Array.from(select.options).forEach(option => {
+                        if (option.dataset.inactive === 'true') {
+                            option.hidden = true;
+                            return;
+                        }
                         if (!option.value) {
                             option.hidden = false;
                             return;
@@ -3062,6 +3082,10 @@
                 clientSearch.addEventListener('input', function () {
                     const term = normalizeSearchTerm(clientSearch.value);
                     Array.from(clientSelect.options).forEach(option => {
+                        if (option.dataset.inactive === 'true') {
+                            option.hidden = true;
+                            return;
+                        }
                         if (!option.value) {
                             option.hidden = false;
                             return;

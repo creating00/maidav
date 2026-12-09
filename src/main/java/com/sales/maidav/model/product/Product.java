@@ -52,6 +52,12 @@ public class Product extends BaseEntity {
     @Column(name = "image_path", length = 300)
     private String imagePath;
 
+    @Column(nullable = false)
+    private boolean active = true;
+
+    public boolean isActive() { return active; }
+    public void setActive(boolean active) { this.active = active; }
+
     public Product() {}
 
     public Provider getProvider() { return provider; }

@@ -159,3 +159,67 @@ test('catalog stays unloaded until opened and renders products in bounded pages'
         fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
 });
+
+test('inactive historical option stays selected and hidden when filtering products', () => {
+    const browser = process.env.CHROMIUM_PATH || [
+        'C:/Program Files/Google/Chrome/Application/chrome.exe',
+        'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+    ].find(candidate => fs.existsSync(candidate));
+    assert.ok(browser, 'Set CHROMIUM_PATH to an installed Chromium browser');
+    const fixture = `<!doctype html><html><body>
+        <form><table><tbody id="itemsBody"><tr><td>
+        <select name="productIds" class="product-select">
+          <option value="">Seleccionar producto</option>
+          <option value="1" data-product-code="ACT-1" data-description="Activo">Activo</option>
+          <option value="531" data-inactive="true" data-product-code="OLD-531"
+                  data-description="Historico" selected hidden>Historico (Inactivo)</option>
+        </select></td></tr></tbody></table></form>
+        <script>
+        try {
+            const body = document.getElementById('itemsBody');
+            ${source.match(/const firstRowTemplate =[\s\S]*?(?=            const calcConfigEl)/)[0]}
+            if (firstRowTemplate.querySelector('[data-inactive]')) {
+                throw new Error('New rows and the mobile catalog must exclude inactive products');
+            }
+            if (!firstRowTemplate.querySelector('[value="1"]')) {
+                throw new Error('New rows must retain active products');
+            }
+            const normalizeSearchTerm = value => String(value || '').toLowerCase().trim();
+            const refreshProductComboboxes = () => {};
+            const renderSaleCatalogList = () => {};
+            ${sourceFunction('applyProductSearchFilter')}
+            const select = document.querySelector('select');
+            const inactive = select.querySelector('[data-inactive]');
+            const active = select.querySelector('[value="1"]');
+            function check(condition, message) { if (!condition) throw new Error(message); }
+            for (const term of ['', 'historico', 'activo', '']) {
+                applyProductSearchFilter(term);
+                check(inactive.hidden, 'Inactive product must stay hidden in search results');
+                check(select.value === '531', 'Historical selection must survive filtering');
+                check(new FormData(document.querySelector('form')).get('productIds') === '531',
+                    'Historical product must be submitted when preserving an existing sale');
+            }
+            check(!active.hidden, 'Active products must remain selectable');
+            document.body.dataset.result = 'passed';
+        } catch (error) {
+            document.body.dataset.result = 'failed';
+            document.body.dataset.error = error.message;
+        }
+        </script></body></html>`;
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'maidav-inactive-test-'));
+    try {
+        const fixturePath = path.join(scratch, 'inactive.html');
+        fs.writeFileSync(fixturePath, fixture);
+        const result = spawnSync(browser, [
+            '--headless', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+            '--disable-background-networking', '--user-data-dir=' + path.join(scratch, 'profile'),
+            '--dump-dom', pathToFileURL(fixturePath).href
+        ], { encoding: 'utf8', timeout: 45000, windowsHide: true, maxBuffer: 2 * 1024 * 1024 });
+        assert.ifError(result.error);
+        assert.equal(result.status, 0, result.stderr);
+        assert.match(result.stdout, /<body data-result="passed">/,
+            result.stdout.match(/<body[^>]*>/)?.[0] || result.stderr);
+    } finally {
+        fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+});

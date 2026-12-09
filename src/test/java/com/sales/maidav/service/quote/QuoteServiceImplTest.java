@@ -62,6 +62,18 @@ class QuoteServiceImplTest {
     }
 
     @Test
+    void createRejectsInactiveProduct() {
+        authenticate("seller@maidav.com");
+        Product product = product();
+        product.setActive(false);
+        when(userRepository.findByEmail("seller@maidav.com")).thenReturn(Optional.of(new User()));
+        when(companySettingsService.getSettings()).thenReturn(new CompanySettings());
+        when(productRepository.findById(7L)).thenReturn(Optional.of(product));
+        assertThatThrownBy(() -> quoteService.create(QuotePriceMode.RETAIL, List.of(new QuoteItemInput(7L, 1))))
+                .isInstanceOf(InvalidQuoteException.class);
+        org.mockito.Mockito.verify(quoteRepository, org.mockito.Mockito.never()).save(any(Quote.class));
+    }
+    @Test
     void createBuildsQuoteSnapshotForCurrentSeller() {
         authenticate("seller@maidav.com");
 

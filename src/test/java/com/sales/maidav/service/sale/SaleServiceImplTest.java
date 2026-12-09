@@ -113,6 +113,77 @@ class SaleServiceImplTest {
     }
 
     @Test
+    void createSaleRejectsInactiveProductBeforeChangingStock() {
+        Product product = new Product();
+        product.setActive(false);
+        when(productRepository.findById(531L)).thenReturn(Optional.of(product));
+        assertThatThrownBy(() -> saleService.createSale(new Client(), new User(), PaymentType.CASH,
+                LocalDate.now(), null, null, List.of(), BigDecimal.ZERO, null,
+                List.of(new SaleItemInput(531L, 1, BigDecimal.TEN))))
+                .isInstanceOf(InvalidSaleException.class).hasMessageContaining("inactivo");
+        verify(productRepository, never()).decrementStockIfAvailable(anyLong(), anyInt());
+        verify(saleRepository, never()).save(any(Sale.class));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"3,1,true", "3,3,true", "3,4,false", "0,1,false"})
+    void editKeepsHistoricalInactiveProductsWithoutAddingUnits(int previousQuantity, int quantity, boolean allowed) {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                "admin@maidav.com", "secret", List.of(() -> "ROLE_ADMIN")));
+        Sale sale = new Sale();
+        sale.setId(53L);
+        sale.setStatus(SaleStatus.ACTIVE);
+        sale.setPaymentType(PaymentType.CASH);
+        Product product = new Product();
+        product.setId(531L);
+        product.setActive(false);
+        SaleItem oldItem = new SaleItem();
+        oldItem.setProduct(product);
+        oldItem.setQuantity(previousQuantity);
+        when(saleRepository.findById(53L)).thenReturn(Optional.of(sale));
+        when(saleItemRepository.findBySale_IdOrderByIdAsc(53L))
+                .thenReturn(previousQuantity == 0 ? List.of() : List.of(oldItem));
+        when(productRepository.findById(531L)).thenReturn(Optional.of(product));
+        org.assertj.core.api.ThrowableAssert.ThrowingCallable update = () -> saleService.updateSale(53L,
+                new Client(), new User(), PaymentType.CASH, LocalDate.now(), null, null, List.of(),
+                BigDecimal.ZERO, null, List.of(new SaleItemInput(531L, quantity, BigDecimal.TEN)));
+        if (allowed) {
+            org.assertj.core.api.Assertions.assertThatCode(update).doesNotThrowAnyException();
+            if (quantity < previousQuantity) {
+                verify(productRepository).incrementStock(531L, previousQuantity - quantity);
+            }
+        } else {
+            assertThatThrownBy(update).isInstanceOf(InvalidSaleException.class).hasMessageContaining("inactivo");
+            verify(saleRepository, never()).save(any(Sale.class));
+            verify(saleItemRepository, never()).deleteAll(any());
+        }
+        verify(productRepository, never()).decrementStockIfAvailable(anyLong(), anyInt());
+    }
+
+    @Test
+    void duplicateRowsCannotIncreaseInactiveProductQuantity() {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                "admin@maidav.com", "secret", List.of(() -> "ROLE_ADMIN")));
+        Sale sale = new Sale();
+        sale.setId(53L);
+        sale.setStatus(SaleStatus.ACTIVE);
+        sale.setPaymentType(PaymentType.CASH);
+        Product product = new Product();
+        product.setId(531L);
+        product.setActive(false);
+        SaleItem oldItem = new SaleItem();
+        oldItem.setProduct(product);
+        oldItem.setQuantity(3);
+        when(saleRepository.findById(53L)).thenReturn(Optional.of(sale));
+        when(saleItemRepository.findBySale_IdOrderByIdAsc(53L)).thenReturn(List.of(oldItem));
+        when(productRepository.findById(531L)).thenReturn(Optional.of(product));
+        assertThatThrownBy(() -> saleService.updateSale(53L, new Client(), new User(), PaymentType.CASH,
+                LocalDate.now(), null, null, List.of(), BigDecimal.ZERO, null,
+                List.of(new SaleItemInput(531L, 2, BigDecimal.TEN), new SaleItemInput(531L, 2, BigDecimal.TEN))))
+                .isInstanceOf(InvalidSaleException.class).hasMessageContaining("inactivo");
+        verify(productRepository, never()).decrementStockIfAvailable(anyLong(), anyInt());
+    }
+    @Test
     void findAllUsesNewestFirstRepositoryMethod() {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(
@@ -786,6 +857,7 @@ class SaleServiceImplTest {
         Product existingProduct = new Product();
         existingProduct.setId(13L);
         existingProduct.setDescription("Base");
+        existingProduct.setActive(false);
         SaleItem existingItem = new SaleItem();
         existingItem.setProduct(existingProduct);
         existingItem.setQuantity(3);

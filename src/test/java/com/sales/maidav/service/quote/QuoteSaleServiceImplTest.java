@@ -49,6 +49,13 @@ class QuoteSaleServiceImplTest {
     }
 
     @Test
+    void inactiveProductCannotStartANewSaleFromHistoricalQuote() {
+        product.setActive(false);
+        when(productRepository.findById(7L)).thenReturn(Optional.of(product));
+        assertThatThrownBy(() -> service.prepare(8L)).isInstanceOf(InvalidQuoteException.class)
+                .hasMessageContaining("ya no está disponible");
+    }
+    @Test
     void unchangedPricesCopyQuantitiesWithoutChangingOriginalQuote() {
         when(productRepository.findById(7L)).thenReturn(Optional.of(product));
         QuoteSalePreparation preparation = service.prepare(8L);

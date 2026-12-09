@@ -219,6 +219,10 @@ public class SaleServiceImpl implements SaleService {
             Product product = productRepository.findById(input.getProductId())
                     .orElseThrow(() -> new InvalidSaleException("Producto no encontrado"));
 
+            if (!product.isActive()) {
+                throw new InvalidSaleException("El producto esta inactivo: " + product.getDescription());
+            }
+
             BigDecimal lineTotal = input.getUnitPrice()
                     .multiply(BigDecimal.valueOf(input.getQuantity()))
                     .setScale(2, RoundingMode.HALF_UP);
@@ -421,6 +425,7 @@ public class SaleServiceImpl implements SaleService {
             throw new InvalidSaleException("El total no puede ser negativo");
         }
 
+        validateInactiveProductQuantities(oldItems, saleItems);
         applyStockChanges(oldItems, saleItems);
 
         saleItemRepository.deleteAll(oldItems);
@@ -502,6 +507,21 @@ public class SaleServiceImpl implements SaleService {
     public List<SaleSellerChange> findSellerChanges(Long saleId) {
         findById(saleId);
         return saleSellerChangeRepository.findBySale_IdOrderByCreatedAtDescIdDesc(saleId);
+    }
+
+    private void validateInactiveProductQuantities(List<SaleItem> previousItems, List<SaleItem> newItems) {
+        Map<Long, Integer> previousQuantities = new HashMap<>();
+        for (SaleItem item : previousItems) {
+            previousQuantities.merge(item.getProduct().getId(), item.getQuantity(), Integer::sum);
+        }
+        Map<Long, Integer> newQuantities = new HashMap<>();
+        for (SaleItem item : newItems) {
+            Product product = item.getProduct();
+            int quantity = newQuantities.merge(product.getId(), item.getQuantity(), Integer::sum);
+            if (!product.isActive() && quantity > previousQuantities.getOrDefault(product.getId(), 0)) {
+                throw new InvalidSaleException("No se puede agregar ni aumentar la cantidad de un producto inactivo");
+            }
+        }
     }
 
     private void applyStockChanges(List<SaleItem> previousItems, List<SaleItem> newItems) {

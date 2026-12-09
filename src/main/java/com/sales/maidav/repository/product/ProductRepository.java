@@ -22,6 +22,14 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @EntityGraph(attributePaths = "provider")
     Optional<Product> findById(Long id);
 
+    @EntityGraph(attributePaths = "provider")
+    List<Product> findAllByActiveTrue();
+
+    long countByActiveTrue();
+
+    @EntityGraph(attributePaths = "provider")
+    List<Product> findByProvider_IdAndActiveTrue(Long providerId);
+
     boolean existsByProvider_IdAndProductCode(Long providerId, String productCode);
     boolean existsByProvider_IdAndProductCodeAndIdNot(Long providerId, String productCode, Long id);
     boolean existsByProductCode(String productCode);
@@ -38,6 +46,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             set stock_available = stock_available - :quantity,
                 updated_at = current_timestamp
             where id = :productId
+              and active = true
               and stock_available >= :quantity
             """, nativeQuery = true)
     int decrementStockIfAvailable(@Param("productId") Long productId, @Param("quantity") int quantity);
@@ -61,10 +70,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             """, nativeQuery = true)
     int incrementStockForPurchase(@Param("productId") Long productId, @Param("quantity") int quantity);
 
-    @Query("select count(p) from Product p where p.stockAvailable <= p.stockMin")
+    @Query("select count(p) from Product p where p.active = true and p.stockAvailable <= p.stockMin")
     long countLowStock();
 
-    @Query("select p from Product p join fetch p.provider where p.stockAvailable <= p.stockMin")
+    @Query("select p from Product p join fetch p.provider where p.active = true and p.stockAvailable <= p.stockMin")
     List<Product> findLowStock();
 
     @EntityGraph(attributePaths = "provider")
@@ -73,7 +82,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query(value = """
             select p.id from products p
             join providers provider on provider.id = p.provider_id
-            where (:lowStock = false or p.stock_available <= p.stock_min)
+            where p.active = true
+              and (:lowStock = false or p.stock_available <= p.stock_min)
               and ((:includeOutOfStock = true and p.stock_available <= 0)
                    or (:includeOutOfStock = false and p.stock_available > 0))
               and (:providerId is null or provider.id = :providerId)
@@ -88,7 +98,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             countQuery = """
             select count(*) from products p
             join providers provider on provider.id = p.provider_id
-            where (:lowStock = false or p.stock_available <= p.stock_min)
+            where p.active = true
+              and (:lowStock = false or p.stock_available <= p.stock_min)
               and ((:includeOutOfStock = true and p.stock_available <= 0)
                    or (:includeOutOfStock = false and p.stock_available > 0))
               and (:providerId is null or provider.id = :providerId)

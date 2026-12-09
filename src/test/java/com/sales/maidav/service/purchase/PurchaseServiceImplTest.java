@@ -119,6 +119,16 @@ class PurchaseServiceImplTest {
         verifyNoInteractions(keys, products, purchases);
     }
 
+    @Test
+    void rejectsInactiveProductBeforeUpdatingStock() {
+        prepare();
+        Product inactive = new Product();
+        inactive.setActive(false);
+        when(products.findById(2L)).thenReturn(Optional.of(inactive));
+        assertThatThrownBy(() -> service.create(form, 1L)).isInstanceOf(InvalidPurchaseException.class);
+        verify(products, never()).incrementStockForPurchase(anyLong(), anyInt());
+        verifyNoInteractions(purchases);
+    }
     private void prepareKey() {
         when(keys.findForUpdate(1L, form.getOperationKey())).thenReturn(Optional.of(key));
     }
