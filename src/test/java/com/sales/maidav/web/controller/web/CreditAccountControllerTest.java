@@ -1,10 +1,13 @@
 package com.sales.maidav.web.controller.web;
 
 import com.sales.maidav.model.client.Client;
+import com.sales.maidav.model.product.Product;
 import com.sales.maidav.model.sale.CreditAccount;
 import com.sales.maidav.model.sale.CreditInstallment;
 import com.sales.maidav.model.sale.InstallmentStatus;
 import com.sales.maidav.model.sale.PaymentFrequency;
+import com.sales.maidav.model.sale.Sale;
+import com.sales.maidav.model.sale.SaleItem;
 import com.sales.maidav.model.settings.CompanySettings;
 import com.sales.maidav.repository.sale.CreditInstallmentRepository;
 import com.sales.maidav.repository.sale.CreditPaymentRepository;
@@ -79,6 +82,29 @@ class CreditAccountControllerTest {
         assertThat((BigDecimal) model.get("currentInstallmentExpiredCash")).isEqualByComparingTo(expiredCash);
         assertThat(model.get("currentInstallmentCashPricing")).isEqualTo(cashAvailable);
         assertThat(((Map<?, ?>) model.get("expiredCashAmounts")).get(2L)).isEqualTo(expiredCash);
+    }
+
+    @Test
+    void detailExposesOnlyRemovedItemsFromTheLinkedSale() {
+        CreditAccount account = new CreditAccount();
+        Sale sale = new Sale();
+        sale.setId(24L);
+        account.setSale(sale);
+        Product removedProduct = new Product();
+        removedProduct.setActive(false);
+        removedProduct.setDeletionReason("Fuera de línea");
+        SaleItem removedItem = new SaleItem();
+        removedItem.setProduct(removedProduct);
+        SaleItem activeItem = new SaleItem();
+        activeItem.setProduct(new Product());
+
+        when(creditAccountService.findById(1L)).thenReturn(account);
+        when(companySettingsService.getSettings()).thenReturn(new CompanySettings());
+        when(saleItemRepository.findBySale_IdOrderByIdAsc(24L)).thenReturn(List.of(activeItem, removedItem));
+        ExtendedModelMap model = new ExtendedModelMap();
+
+        assertThat(controller.detail(1L, model, new RedirectAttributesModelMap())).isEqualTo("pages/accounts/detail");
+        assertThat(model.get("removedSaleItems")).isEqualTo(List.of(removedItem));
     }
 
     @Test

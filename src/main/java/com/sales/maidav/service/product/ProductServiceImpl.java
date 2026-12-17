@@ -92,9 +92,22 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
-    public void delete(Long id) {
-        Product product = productRepository.findById(id)
+    public void delete(Long id, String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new InvalidProductException("Ingresá el motivo de la baja.");
+        }
+        String normalizedReason = reason.strip();
+        if (normalizedReason.length() > Product.DELETION_REASON_MAX_LENGTH) {
+            throw new InvalidProductException("El motivo de la baja admite hasta "
+                    + Product.DELETION_REASON_MAX_LENGTH + " caracteres.");
+        }
+
+        Product product = productRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new InvalidProductException("Producto no encontrado"));
+        if (!product.isActive()) {
+            return;
+        }
+        product.setDeletionReason(normalizedReason);
         product.setActive(false);
     }
 

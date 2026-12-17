@@ -16,7 +16,7 @@ public interface ProductService {
     Product findById(Long id);
     Product create(Product product);
     Product update(Long id, Product product);
-    void delete(Long id);
+    void delete(Long id, String reason);
     long count();
     long countLowStock();
     List<Product> findLowStock();

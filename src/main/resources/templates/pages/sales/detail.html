@@ -66,6 +66,7 @@
                     <a th:href="@{/products(productId=${item.product.id})}" class="text-blue-600 hover:underline"
                        th:text="${item.product.productCode + ' - ' + item.product.description}">
                     </a>
+                    <p th:replace="~{fragments/product-deletion :: notice(${item.product})}"></p>
                     <p th:if="${item.campaignName != null}" class="mt-2 text-xs font-semibold text-emerald-700"
                        th:text="${'Campaña: ' + item.campaignName + ' · Precio normal de referencia $' + item.campaignNormalPrice}"></p>
                 </td>

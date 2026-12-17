@@ -228,6 +228,12 @@ public class CreditAccountController {
         }
         MoraWarningInfo moraWarning = creditAccountService.getMoraWarning(id);
         model.addAttribute("account", account);
+        List<SaleItem> removedSaleItems = account.getSale() == null
+                ? List.of()
+                : saleItemRepository.findBySale_IdOrderByIdAsc(account.getSale().getId()).stream()
+                        .filter(item -> !item.getProduct().isActive())
+                        .toList();
+        model.addAttribute("removedSaleItems", removedSaleItems);
         model.addAttribute("installments", installments);
         model.addAttribute("activeInstallments", activeInstallments);
         model.addAttribute("voidedInstallments", voidedInstallments);

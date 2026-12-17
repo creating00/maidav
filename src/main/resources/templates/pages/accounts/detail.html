@@ -40,6 +40,17 @@
         </div>
     </div>
 
+    <section th:if="${!#lists.isEmpty(removedSaleItems)}" class="mb-6 rounded bg-white p-4 shadow">
+        <h2 class="font-semibold">Productos dados de baja en esta cuenta</h2>
+        <ul class="mt-2 space-y-3">
+            <li th:each="item : ${removedSaleItems}">
+                <p class="text-sm font-medium"
+                   th:text="${item.product.productCode + ' - ' + item.product.description}"></p>
+                <p th:replace="~{fragments/product-deletion :: notice(${item.product})}"></p>
+            </li>
+        </ul>
+    </section>
+
     <div class="grid grid-cols-1 md:grid-cols-5 gap-6 mb-6">
         <div class="bg-white p-4 rounded shadow">
             <p class="text-sm text-gray-500">Total credito</p>

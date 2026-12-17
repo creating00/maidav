@@ -1,0 +1,6 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<p th:fragment="notice(product)" th:if="${!product.active}"
+   class="mt-1 whitespace-pre-line break-words text-sm font-medium text-red-700"
+   th:text="${product.deletionReason != null ? 'Motivo de la baja: ' + product.deletionReason : 'Producto dado de baja'}"></p>
+</html>

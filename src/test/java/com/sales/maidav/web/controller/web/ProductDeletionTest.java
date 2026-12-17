@@ -44,14 +44,15 @@ class ProductDeletionTest {
         saleItem.setProduct(product);
         ProductPriceAdjustmentItem priceItem = new ProductPriceAdjustmentItem();
         priceItem.setProduct(product);
-        when(products.findById(531L)).thenReturn(Optional.of(product));
+        when(products.findByIdForUpdate(531L)).thenReturn(Optional.of(product));
 
-        mvc.perform(post("/products/531/delete"))
+        mvc.perform(post("/products/531/delete").param("reason", "  Fuera de línea  "))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/products"))
                 .andExpect(flash().attribute("successMessage", "Producto dado de baja correctamente"));
 
         assertThat(product.isActive()).isFalse();
+        assertThat(product.getDeletionReason()).isEqualTo("Fuera de línea");
         assertThat(saleItem.getProduct()).isSameAs(product);
         assertThat(priceItem.getProduct()).isSameAs(product);
         assertThat(product.getStockAvailable()).isEqualTo(8);
@@ -63,20 +64,56 @@ class ProductDeletionTest {
 
     @Test
     void missingProductReturnsMessage() throws Exception {
-        mvc.perform(post("/products/531/delete"))
+        mvc.perform(post("/products/531/delete").param("reason", "Fuera de línea"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/products"))
                 .andExpect(flash().attribute("errorMessage", "Producto no encontrado"));
     }
 
     @Test
+    void deletionRequiresReason() throws Exception {
+        mvc.perform(post("/products/531/delete"))
+                .andExpect(redirectedUrl("/products"))
+                .andExpect(flash().attribute("errorMessage", "Ingresá el motivo de la baja."));
+        mvc.perform(post("/products/531/delete").param("reason", "   "))
+                .andExpect(redirectedUrl("/products"))
+                .andExpect(flash().attribute("errorMessage", "Ingresá el motivo de la baja."));
+        mvc.perform(post("/products/531/delete").param("reason", "a".repeat(501)))
+                .andExpect(redirectedUrl("/products"))
+                .andExpect(flash().attribute("errorMessage", "El motivo de la baja admite hasta 500 caracteres."));
+        verifyNoInteractions(products);
+    }
+
+    @Test
     void repeatedDeletionIsHarmless() {
         Product product = new Product();
         product.setActive(false);
-        when(products.findById(531L)).thenReturn(Optional.of(product));
-        service.delete(531L);
+        product.setDeletionReason("Motivo original");
+        when(products.findByIdForUpdate(531L)).thenReturn(Optional.of(product));
+        service.delete(531L, "Segundo motivo");
         assertThat(product.isActive()).isFalse();
+        assertThat(product.getDeletionReason()).isEqualTo("Motivo original");
         verify(products, never()).deleteById(anyLong());
+    }
+
+    @Test
+    void historyNoticeShowsEscapedReasonInRedOnlyAfterDeletion() {
+        var resolver = new org.thymeleaf.templateresolver.ClassLoaderTemplateResolver();
+        resolver.setPrefix("templates/");
+        resolver.setSuffix(".html");
+        resolver.setCharacterEncoding("UTF-8");
+        var engine = new org.thymeleaf.spring6.SpringTemplateEngine();
+        engine.setTemplateResolver(resolver);
+        var context = new org.thymeleaf.context.Context();
+        Product product = new Product();
+        context.setVariable("product", product);
+
+        assertThat(engine.process("fragments/product-deletion", context)).doesNotContain("text-red-700");
+        product.setActive(false);
+        assertThat(engine.process("fragments/product-deletion", context)).contains("Producto dado de baja");
+        product.setDeletionReason("Fuera de línea <oferta>");
+        assertThat(engine.process("fragments/product-deletion", context))
+                .contains("text-red-700", "Motivo de la baja: Fuera de línea &lt;oferta&gt;");
     }
 
     @Test

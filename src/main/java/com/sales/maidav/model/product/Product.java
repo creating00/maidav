@@ -9,6 +9,8 @@ import java.math.BigDecimal;
 @Table(name = "products")
 public class Product extends BaseEntity {
 
+    public static final int DELETION_REASON_MAX_LENGTH = 500;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "provider_id", nullable = false)
     private Provider provider;
@@ -55,8 +57,14 @@ public class Product extends BaseEntity {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "deletion_reason", length = DELETION_REASON_MAX_LENGTH)
+    private String deletionReason;
+
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+
+    public String getDeletionReason() { return deletionReason; }
+    public void setDeletionReason(String deletionReason) { this.deletionReason = deletionReason; }
 
     public Product() {}
 
