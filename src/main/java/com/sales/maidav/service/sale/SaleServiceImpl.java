@@ -179,6 +179,33 @@ public class SaleServiceImpl implements SaleService {
         if (items == null || items.isEmpty()) {
             throw new InvalidSaleException("Debe agregar al menos un producto");
         }
+        com.sales.maidav.service.campaign.CampaignPlanView campaignPlan = null;
+        CampaignOffer plannedOffer = null;
+        if (items.stream().anyMatch(input -> input.getCampaignPlanId() != null)) {
+            if (items.size() != 1 || items.getFirst().getCampaignItemId() == null) {
+                throw new InvalidSaleException("Confirme un producto y su plan promocional por venta");
+            }
+            var input = items.getFirst();
+            try {
+                plannedOffer = campaignService.lockActiveOffer(input.getCampaignItemId());
+                campaignPlan = plannedOffer.selectPlan(input.getCampaignPlanId());
+            } catch (InvalidCampaignException ex) { throw new InvalidSaleException(ex.getMessage()); }
+            if (discountAmount != null && discountAmount.signum() != 0 || manualInstallmentAmounts != null || manualCashInstallmentAmounts != null
+                    || saleDate != null && !saleDate.equals(LocalDate.now())) {
+                throw new InvalidSaleException("El plan promocional no admite descuentos, planes manuales ni otra fecha de venta");
+            }
+            if (input.getQuantity() == null || input.getQuantity() <= 0 || input.getQuantity() > 1000000) throw new InvalidSaleException("Cantidad inválida");
+            if (campaignPlan.isFinanced()) {
+                if (paymentType != PaymentType.CREDIT || paymentFrequency != campaignPlan.frequency() || !java.util.Objects.equals(weeksCount, campaignPlan.count())) {
+                    throw new InvalidSaleException("La frecuencia y cantidad de cuotas deben coincidir con el plan promocional");
+                }
+                BigDecimal quantity = BigDecimal.valueOf(input.getQuantity());
+                manualInstallmentAmounts = java.util.Collections.nCopies(campaignPlan.count(), campaignPlan.transferInstallment().multiply(quantity));
+                if (campaignPlan.isCashBenefit()) manualCashInstallmentAmounts = java.util.Collections.nCopies(campaignPlan.count(), campaignPlan.cashInstallment().multiply(quantity));
+            } else if (paymentType != PaymentType.CASH || paymentCollectionMethod == null) {
+                throw new InvalidSaleException("Seleccione el medio de cobro de contado");
+            }
+        }
         if (paymentType == PaymentType.CREDIT) {
             if (firstDueDate == null) {
                 throw new InvalidSaleException("Debe seleccionar la fecha de primer vencimiento");
@@ -197,7 +224,7 @@ public class SaleServiceImpl implements SaleService {
         }
 
         boolean hasCampaign = items.stream().anyMatch(input -> input.getCampaignItemId() != null);
-        if (hasCampaign && (paymentType != PaymentType.CASH || discount.signum() != 0 || manualInstallmentAmounts != null || manualCashInstallmentAmounts != null
+        if (hasCampaign && campaignPlan == null && (paymentType != PaymentType.CASH || discount.signum() != 0 || manualInstallmentAmounts != null || manualCashInstallmentAmounts != null
                 || (saleDate != null && !saleDate.equals(LocalDate.now())))) {
             throw new InvalidSaleException("Las ofertas se venden de contado, con fecha de hoy y sin descuentos ni planes adicionales");
         }
@@ -230,14 +257,21 @@ public class SaleServiceImpl implements SaleService {
             SaleItem item = new SaleItem();
             if (input.getCampaignItemId() != null) {
                 CampaignOffer offer;
-                try { offer = campaignService.lockActiveOffer(input.getCampaignItemId()); }
+                try { offer = plannedOffer != null ? plannedOffer : campaignService.lockActiveOffer(input.getCampaignItemId()); }
                 catch (InvalidCampaignException ex) { throw new InvalidSaleException(ex.getMessage()); }
-                if (!offer.getProductId().equals(input.getProductId()) || offer.getOfferPrice().compareTo(input.getUnitPrice()) != 0) {
+                if (campaignPlan == null && !offer.getPlans().isEmpty()) throw new InvalidSaleException("Seleccione el plan de la oferta");
+                BigDecimal authorizedPrice = campaignPlan == null ? offer.getOfferPrice() : campaignPlan.isFinanced() ? campaignPlan.getTransferTotal()
+                        : paymentCollectionMethod == PaymentCollectionMethod.CASH ? campaignPlan.getCashTotal() : campaignPlan.getTransferTotal();
+                if (!offer.getProductId().equals(input.getProductId()) || authorizedPrice.compareTo(input.getUnitPrice()) != 0) {
                     throw new InvalidSaleException("El producto o precio no coincide con la oferta. Vuelva a cargar la campaña");
                 }
                 item.setCampaignItemId(offer.getItemId());
                 item.setCampaignName(offer.getCampaignName());
                 item.setCampaignNormalPrice(offer.getNormalPrice());
+                if (campaignPlan != null) {
+                    item.setCampaignPlanId(campaignPlan.id());
+                    item.setCampaignPlanName(campaignPlan.name());
+                }
             }
             item.setProduct(product);
             item.setQuantity(input.getQuantity());
@@ -250,6 +284,10 @@ public class SaleServiceImpl implements SaleService {
 
         validateMonthlyLongPlanEligibility(paymentType, paymentFrequency, weeksCount, costTotal);
 
+        if (campaignPlan != null) {
+            try { com.sales.maidav.service.campaign.CampaignPricing.validateTotal(total); }
+            catch (InvalidCampaignException ex) { throw new InvalidSaleException(ex.getMessage()); }
+        }
         total = resolveManualSaleTotal(total, paymentType, manualInstallmentAmounts);
         if (paymentType == PaymentType.CREDIT && manualInstallmentAmounts != null) {
             applyTargetTotalToSaleItems(saleItems, total);

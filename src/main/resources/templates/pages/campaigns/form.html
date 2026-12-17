@@ -5,7 +5,8 @@
     <header class="purchase-heading"><div><p class="purchase-eyebrow">Comercial / Campañas</p><h1>Nueva campaña</h1><p>Elegí productos, precios y vigencia de la promoción.</p></div>
         <a sec:authorize="hasAuthority('CAMPAIGN_READ')" th:href="@{/campaigns}" class="purchase-link">Ver campañas</a></header>
     <p th:if="${successMessage}" th:text="${successMessage}" class="purchase-success" role="status"></p>
-    <p class="purchase-notice">Ofertas minoristas de contado. Los precios se guardan al crear la campaña, sin cambiar el catálogo. Inicio y fin están incluidos. Las ofertas no se acumulan con financiación ni descuentos adicionales.</p>
+    <p class="purchase-notice">Compará precios y simulá planes sin modificar costos ni precios del catálogo. En los nuevos planes, transferencia y débito: efectivo + 26%, redondeado hacia arriba a $50. Inicio y fin están incluidos.</p>
+    <div id="campaign-reference-plans" hidden><span th:each="ref : ${referencePlans}" th:data-key="${ref.key()}" th:data-name="${ref.name()}" th:data-frequency="${ref.frequency()}" th:data-count="${ref.count()}" th:data-multiplier="${ref.multiplier()}" th:data-surcharge="${ref.surcharge()}" th:data-debit="${ref.debitMultiplier()}"></span></div>
     <form id="campaign-form" th:action="@{/campaigns}" th:object="${campaignForm}" method="post">
         <input type="hidden" th:field="*{operationKey}"><p th:if="${formError}" th:text="${formError}" class="purchase-error" role="alert"></p>
         <div class="purchase-panel campaign-fields"><div class="campaign-name"><label for="name">Nombre de la campaña</label><input th:field="*{name}" maxlength="150" required placeholder="Por ejemplo: Ofertas de primavera"></div>
@@ -19,7 +20,7 @@
                 <div class="campaign-product"><label th:for="${'product-' + row.index}">Producto</label>
                     <select th:id="${'product-' + row.index}" th:field="*{items[__${row.index}__].productId}" data-field="productId" required>
                         <option value="">Seleccionar producto</option><option th:each="product : ${products}" th:value="${product.id}"
-                            th:data-description="${product.description}" th:data-code="${product.productCode}" th:data-image="${product.imagePath}" th:data-price="${product.priceRetail}"
+                            th:data-description="${product.description}" th:data-code="${product.productCode}" th:data-image="${product.imagePath}" th:data-price="${product.priceRetail}" th:data-cost="${product.cost}" th:data-base="${product.cost * (100 + product.vatRate) / 100}"
                             th:text="${product.productCode + ' · ' + product.description}"></option></select>
                     <div th:replace="~{fragments/product-picker :: combobox}"></div></div>
                 <div><label th:for="${'mode-' + row.index}">Tipo de oferta</label><select th:id="${'mode-' + row.index}" th:field="*{items[__${row.index}__].discountMode}" data-field="discountMode">
@@ -27,10 +28,26 @@
                 <div><label th:for="${'value-' + row.index}">Precio o descuento</label><input th:id="${'value-' + row.index}" th:field="*{items[__${row.index}__].discountValue}" data-field="discountValue" type="number" min="0.01" max="9999999999.99" step="0.01" required></div>
                 <div class="campaign-price-preview"><span>Normal de referencia</span><output data-normal>$ 0,00</output><span>Precio de oferta</span><strong data-offer>$ 0,00</strong></div>
                 <button type="button" class="purchase-remove" data-remove>Quitar</button>
+                <div class="campaign-planner-toggle"><label th:for="${'planned-' + row.index}">Simular efectivo, transferencia y planes de cuotas</label><input type="checkbox" th:id="${'planned-' + row.index}" th:checked="${item.planned}" th:name="${'items[' + row.index + '].planned'}" value="true" data-field="planned"></div>
+                <div class="campaign-planner" data-planner hidden>
+                    <div class="campaign-simulation-fields"><div><label>Costo real de referencia</label><output data-real-cost></output></div>
+                        <div><label>Base normal con IVA</label><output data-real-base></output></div>
+                        <div><label th:for="${'base-' + row.index}">Base para simular la oferta (con IVA)</label><input th:id="${'base-' + row.index}" th:field="*{items[__${row.index}__].simulationBase}" data-field="simulationBase" type="number" min="0.01" max="9999999999.99" step="0.01"></div></div>
+                    <p class="campaign-help">Esta base se guarda solo como referencia de la oferta. No cambia el costo real. Las cuotas y sus totales se redondean de forma consistente. El plan diario se cobra sin beneficio por efectivo.</p>
+                    <p class="campaign-help">En pantallas chicas, desplazá la tabla hacia los costados para ver y editar la oferta.</p>
+                    <div class="campaign-plan-scroll" tabindex="0" aria-label="Comparación de planes"><table class="campaign-plan-table"><thead><tr><th>Plan</th><th class="campaign-normal">Hoy</th><th>Frecuencia</th><th>Cuotas</th><th>Multiplicador</th><th class="campaign-proposed">Oferta</th><th>Acción</th></tr></thead>
+                        <tbody data-plan-rows><tr th:each="plan,pr : ${item.plans}" data-plan-row>
+                            <td><input data-plan-field="name" th:value="${plan.name}" aria-label="Nombre del plan" maxlength="100"><input data-plan-field="reference" type="hidden" th:value="${plan.reference}"></td><td data-plan-normal class="campaign-normal"></td>
+                            <td><select data-plan-field="frequency" aria-label="Frecuencia"><option value="" th:selected="${plan.frequency == null}">Pago único</option><option value="DAILY" th:selected="${plan.frequency != null and plan.frequency.name() == 'DAILY'}">Diaria</option><option value="WEEKLY" th:selected="${plan.frequency != null and plan.frequency.name() == 'WEEKLY'}">Semanal</option><option value="MONTHLY" th:selected="${plan.frequency != null and plan.frequency.name() == 'MONTHLY'}">Mensual</option></select></td>
+                            <td><input data-plan-field="installmentCount" th:value="${plan.installmentCount}" type="number" min="1" max="365" step="1" aria-label="Cantidad de cuotas"></td><td><input data-plan-field="multiplier" th:value="${plan.multiplier}" type="number" min="0.0001" max="9999.9999" step="0.0001" aria-label="Multiplicador"></td>
+                            <td data-plan-result class="campaign-proposed"></td><td><button type="button" data-remove-plan class="purchase-remove">Quitar plan</button></td>
+                        </tr></tbody></table></div>
+                    <button type="button" class="purchase-button purchase-button-secondary" data-add-plan>+ Agregar plan</button><p data-plan-warning class="campaign-help" role="status"></p>
+                </div>
             </div></div>
         </section>
         <footer class="purchase-panel purchase-total"><p>Revisá los precios y fechas. Luego podés cancelar la campaña, conservando su historial.</p><button class="purchase-button" type="submit" th:disabled="${#lists.isEmpty(products)}">Crear campaña</button></footer>
     </form>
-    <script defer th:src="@{/js/campaigns.js}"></script>
+    <script defer th:src="@{/js/campaign-plans.js}"></script><script defer th:src="@{/js/campaigns.js}"></script>
 </section>
 </html>

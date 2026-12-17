@@ -12,6 +12,14 @@ import java.math.BigDecimal;
 @Getter
 @Setter
 public class CampaignItem extends BaseEntity {
+    @Column(name = "simulation_base", precision = 12, scale = 2)
+    private BigDecimal simulationBase;
+    @Column(name = "reference_base", precision = 12, scale = 2)
+    private BigDecimal referenceBase;
+    @OneToMany(mappedBy = "item", cascade = CascadeType.PERSIST)
+    @org.hibernate.annotations.BatchSize(size = 100)
+    @OrderBy("id")
+    private java.util.Set<CampaignPlan> plans = new java.util.LinkedHashSet<>();
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "campaign_id", nullable = false)
     private Campaign campaign;

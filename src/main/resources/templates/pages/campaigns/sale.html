@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" th:replace="~{layout/main :: layout(~{::content}, 'Venta desde oferta')}">
+<section th:fragment="content" class="purchases campaigns">
+    <link rel="stylesheet" th:href="@{/css/purchases.css}"><link rel="stylesheet" th:href="@{/css/campaigns.css}">
+    <header class="purchase-heading"><div><p class="purchase-eyebrow">Ventas / Oferta</p><h1>Venta con plan promocional</h1><p th:text="${campaignOffer.campaignName}"></p></div><a class="purchase-link" th:href="@{/campaigns/{id}(id=${campaignOffer.campaignId})}">Volver a la campaña</a></header>
+    <p class="purchase-notice">Elegí el plan aprobado y el cliente. Los precios se verifican al confirmar. Cada venta con plan promocional corresponde a este producto; podés ajustar su cantidad.</p>
+    <p th:if="${formError}" th:text="${formError}" class="purchase-error" role="alert"></p>
+    <form id="campaign-sale" th:action="@{/sales}" method="post">
+        <input type="hidden" name="idempotencyKey" th:value="${idempotencyKey}"><input type="hidden" name="campaignItemId" th:value="${campaignItemId}">
+        <input type="hidden" name="productIds" th:value="${campaignOffer.productId}"><input type="hidden" name="unitPrices" id="plan-unit-price">
+        <input type="hidden" name="paymentType" id="plan-payment-type"><input type="hidden" name="paymentFrequency" id="plan-frequency"><input type="hidden" name="weeksCount" id="plan-count">
+        <input type="hidden" name="saleDate" th:value="${campaignToday}"><input type="hidden" name="discountAmount" value="0">
+        <div class="purchase-panel campaign-fields"><div class="campaign-name"><h2 th:text="${campaignOffer.productDescription}"></h2><p th:text="${campaignOffer.productCode + ' · Stock: ' + campaignOffer.stock}"></p></div>
+            <div class="campaign-name"><label for="plan-client">Cliente</label><select id="plan-client" name="clientId" required><option value="">Seleccionar cliente</option><option th:each="client : ${clients}" th:value="${client.id}" th:selected="${selectedClientId != null and selectedClientId == client.id}" th:text="${client.nationalId + ' · ' + client.firstName + ' ' + client.lastName}"></option></select></div>
+            <div th:if="${isAdmin}" class="campaign-name"><label for="plan-seller">Vendedor (opcional)</label><select id="plan-seller" name="sellerId"><option value="">Mi usuario</option><option th:each="seller : ${sellers}" th:value="${seller.id}" th:text="${seller.email}"></option></select></div>
+            <div class="campaign-name"><label for="plan-choice">Plan de la oferta</label><select id="plan-choice" name="campaignPlanId" required>
+                <option th:each="plan : ${campaignOffer.plans}" th:value="${plan.id()}" th:selected="${selectedCampaignPlanId != null and selectedCampaignPlanId == plan.id()}" th:data-frequency="${plan.frequency()}" th:data-count="${plan.count()}" th:data-cash="${plan.cashInstallment()}" th:data-transfer="${plan.transferInstallment()}" th:text="${plan.name()}"></option></select></div>
+            <div><label for="plan-quantity">Cantidad</label><input id="plan-quantity" name="quantities" type="number" min="1" th:max="${campaignOffer.stock}" step="1" th:value="${selectedQuantity != null ? selectedQuantity : 1}" required></div>
+            <div id="plan-method-field"><label for="plan-method">Medio de cobro</label><select id="plan-method" name="paymentCollectionMethod"><option value="CASH" th:selected="${selectedCollectionMethod != null and selectedCollectionMethod.name() == 'CASH'}">Efectivo</option><option value="TRANSFER" th:selected="${selectedCollectionMethod != null and selectedCollectionMethod.name() == 'TRANSFER'}">Transferencia</option><option value="DEBIT" th:selected="${selectedCollectionMethod != null and selectedCollectionMethod.name() == 'DEBIT'}">Débito</option><option value="BANK" th:selected="${selectedCollectionMethod != null and selectedCollectionMethod.name() == 'BANK'}">Banco</option></select></div>
+            <div id="plan-due-field"><label for="plan-due">Primer vencimiento</label><input id="plan-due" name="firstDueDate" type="date" th:value="${selectedFirstDueDate != null ? selectedFirstDueDate : campaignToday.plusDays(1)}"></div>
+        </div>
+        <div class="purchase-panel campaign-sale-summary" aria-live="polite"><h2>Condiciones de la venta</h2><p id="plan-summary"></p><p id="plan-cash-summary"></p><strong id="plan-total"></strong></div>
+        <footer class="purchase-panel purchase-total"><p>Sin descuentos adicionales. La venta conserva el plan elegido.</p><button class="purchase-button" type="submit" th:disabled="${campaignOffer.stock <= 0}">Confirmar venta</button></footer>
+    </form><script defer th:src="@{/js/campaign-sale.js}"></script>
+</section>
+</html>

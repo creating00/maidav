@@ -153,8 +153,10 @@ public class SaleController {
         addCreateFormAttributes(model, authentication);
         if (campaignItemId != null) {
             try {
-                model.addAttribute("campaignOffer", campaignService.findActiveOffer(campaignItemId));
+                var offer = campaignService.findActiveOffer(campaignItemId);
+                model.addAttribute("campaignOffer", offer);
                 model.addAttribute("campaignItemId", campaignItemId);
+                if (!offer.getPlans().isEmpty()) return "pages/campaigns/sale";
             } catch (InvalidCampaignException ex) {
                 redirect.addFlashAttribute("formError", ex.getMessage());
                 return "redirect:/campaigns";
@@ -338,6 +340,7 @@ public class SaleController {
                          @RequestParam(required = false) String quickClientPhone,
                          @RequestParam(required = false) String quickClientAddress,
                          @RequestParam(required = false) Long campaignItemId,
+                         @RequestParam(required = false) Long campaignPlanId,
                           @RequestParam String idempotencyKey,
                          @RequestParam(required = false) String draftState,
                          Authentication authentication,
@@ -345,6 +348,11 @@ public class SaleController {
                          RedirectAttributes redirectAttributes) {
 
         if (campaignItemId != null) model.addAttribute("campaignItemId", campaignItemId);
+        model.addAttribute("selectedCampaignPlanId", campaignPlanId);
+        model.addAttribute("selectedQuantity", quantities != null && !quantities.isEmpty() ? quantities.getFirst() : 1);
+        model.addAttribute("selectedClientId", clientId);
+        model.addAttribute("selectedFirstDueDate", firstDueDate);
+        model.addAttribute("selectedCollectionMethod", paymentCollectionMethod);
         try {
             User loggedUser = userService.findByEmail(authentication.getName());
             boolean admin = isAdmin(authentication);
@@ -360,7 +368,9 @@ public class SaleController {
                     throw new InvalidSaleException("Agregue el producto de la oferta o inicie una venta nueva sin campaña");
                 }
                 items = items.stream().map(item -> item.getProductId().equals(offer.getProductId())
-                        ? new SaleItemInput(item.getProductId(), item.getQuantity(), item.getUnitPrice(), campaignItemId) : item).toList();
+                        ? new SaleItemInput(item.getProductId(), item.getQuantity(), item.getUnitPrice(), campaignItemId, campaignPlanId) : item).toList();
+            } else if (campaignPlanId != null) {
+                throw new InvalidSaleException("Seleccione la campaña del plan");
             }
             // FIX FECHA VENCIMIENTO
             // REMOVER CONFLICTO FRECUENCIA
@@ -398,6 +408,8 @@ public class SaleController {
             model.addAttribute("draftState", draftState);
             model.addAttribute("idempotencyKey", idempotencyKey);
             addCreateFormAttributes(model, authentication);
+            var currentOffer = model.asMap().get("campaignOffer");
+            if (currentOffer instanceof com.sales.maidav.service.campaign.CampaignOffer offer && !offer.getPlans().isEmpty()) return "pages/campaigns/sale";
             return "pages/sales/form";
         }
     }

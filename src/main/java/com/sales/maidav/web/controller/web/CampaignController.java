@@ -27,7 +27,8 @@ public class CampaignController {
 
     @InitBinder("campaignForm")
     void configureBinding(WebDataBinder binder) {
-        binder.setAllowedFields("name", "description", "startDate", "endDate", "operationKey", "items[*].productId", "items[*].discountMode", "items[*].discountValue");
+        binder.setAllowedFields("name", "description", "startDate", "endDate", "operationKey", "items[*].productId", "items[*].discountMode", "items[*].discountValue",
+                "items[*].planned", "items[*].simulationBase", "items[*].plans[*].name", "items[*].plans[*].frequency", "items[*].plans[*].installmentCount", "items[*].plans[*].multiplier", "items[*].plans[*].reference");
         binder.setAutoGrowCollectionLimit(100);
     }
 
@@ -52,6 +53,7 @@ public class CampaignController {
         form.getItems().add(new CampaignForm.Item());
         model.addAttribute("campaignForm", form);
         model.addAttribute("products", productService.findAll());
+        model.addAttribute("referencePlans", campaignService.referencePlans());
         return "pages/campaigns/form";
     }
 
@@ -67,6 +69,7 @@ public class CampaignController {
         } catch (InvalidCampaignException ex) { model.addAttribute("formError", ex.getMessage()); }
         if (campaignForm.getItems() == null || campaignForm.getItems().isEmpty()) campaignForm.setItems(new ArrayList<>(List.of(new CampaignForm.Item())));
         model.addAttribute("products", productService.findAll());
+        model.addAttribute("referencePlans", campaignService.referencePlans());
         return "pages/campaigns/form";
     }
 

@@ -7,17 +7,26 @@
         <a th:href="@{/campaigns}" class="purchase-link">Ver campañas</a></header>
     <p th:if="${successMessage}" th:text="${successMessage}" class="purchase-success" role="status"></p>
     <p th:if="${formError}" th:text="${formError}" class="purchase-error" role="alert"></p>
-    <p class="purchase-notice">Oferta minorista de contado. El precio normal es la referencia guardada al crear la campaña. La vigencia y el stock se comprueban nuevamente al confirmar la venta.</p>
+    <p class="purchase-notice">Los precios y planes son los guardados al crear la campaña. La vigencia y el stock se comprueban nuevamente al confirmar la venta. Los planes diarios no tienen beneficio por pago en efectivo.</p>
     <p th:if="${!#strings.isEmpty(campaign.description)}" th:text="${campaign.description}" class="purchase-panel purchase-notes"></p>
     <div class="campaign-offers"><article th:each="item : ${campaign.items}" class="purchase-panel campaign-offer">
         <img th:if="${item.imagePath != null}" th:src="${item.imagePath}" th:alt="${item.productDescription}" loading="lazy">
         <div th:if="${item.imagePath == null}" class="campaign-image-placeholder">Sin imagen</div>
         <div><p class="purchase-eyebrow" th:text="${item.productCode}"></p><h2 th:text="${item.productDescription}"></h2></div>
-        <div class="campaign-prices"><div><span>Normal de referencia</span><del th:text="${'$ ' + #numbers.formatDecimal(item.normalPrice,1,'POINT',2,'COMMA')}"></del></div>
+        <div th:if="${#sets.isEmpty(item.plans)}" class="campaign-prices"><div><span>Normal de referencia</span><del th:text="${'$ ' + #numbers.formatDecimal(item.normalPrice,1,'POINT',2,'COMMA')}"></del></div>
             <div><span>Precio de oferta</span><strong th:text="${'$ ' + #numbers.formatDecimal(item.offerPrice,1,'POINT',2,'COMMA')}"></strong></div></div>
+        <div th:if="${!#sets.isEmpty(item.plans)}" class="campaign-saved-plans">
+            <div sec:authorize="hasAuthority('CAMPAIGN_CREATE')" class="campaign-help"><p th:text="${'Base normal con IVA: $' + item.referenceBase}"></p><p th:text="${'Base simulada: $' + item.simulationBase + ' · No modifica el costo del producto'}"></p></div>
+            <article th:each="plan : ${item.plans}" class="campaign-saved-plan"><h3 th:text="${plan.name}"></h3><p th:text="${plan.frequencyLabel + ' · ' + plan.installmentCount + ' pago(s)'}"></p>
+                <p th:if="${plan.frequency == null or plan.frequency.name() != 'DAILY'}" th:text="${'Efectivo: ' + plan.installmentCount + ' × $' + plan.cashInstallment + ' · Total $' + plan.cashTotal}"></p>
+                <strong th:text="${'Transferencia / débito: ' + plan.installmentCount + ' × $' + plan.transferInstallment + ' · Total $' + plan.transferTotal}"></strong>
+                <p th:if="${plan.normalCashInstallment != null}" class="campaign-help" th:text="${'Referencia normal: ' + plan.normalInstallmentCount + ' × $' + plan.normalCashInstallment + ' efectivo / $' + plan.normalTransferInstallment + ' transferencia'}"></p>
+                <p th:if="${plan.normalCashInstallment == null}" class="campaign-help">Plan nuevo, sin referencia normal equivalente.</p>
+            </article>
+        </div>
         <p class="campaign-help" th:text="${item.product == null ? 'Producto no disponible' : 'Stock disponible: ' + item.product.stockAvailable}"></p>
         <a sec:authorize="hasAuthority('SALES_CREATE')" th:if="${campaign.state.name() == 'ACTIVE' and item.product != null and item.product.stockAvailable > 0}"
-           th:href="@{/sales/new(campaignItemId=${item.id})}" class="purchase-button">Crear venta</a>
+           th:href="@{/sales/new(campaignItemId=${item.id})}" class="purchase-button" th:text="${#sets.isEmpty(item.plans) ? 'Crear venta' : 'Elegir plan y crear venta'}">Crear venta</a>
         <p th:if="${campaign.state.name() != 'ACTIVE'}" class="campaign-help">Disponible para consulta de historial; esta campaña no está activa.</p>
     </article></div>
     <form sec:authorize="hasAuthority('CAMPAIGN_UPDATE')" th:if="${!campaign.cancelled}" th:action="@{/campaigns/{id}/cancel(id=${campaign.id})}" method="post" class="purchase-panel campaign-cancel">

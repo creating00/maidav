@@ -14,4 +14,5 @@ public interface CampaignService {
     CampaignOffer lockActiveOffer(Long itemId);
     List<CampaignOffer> findActiveHighlights();
     void cancel(Long id, Long userId);
+    List<CampaignReferencePlan> referencePlans();
 }

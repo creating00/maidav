@@ -33,3 +33,33 @@
 .campaigns .product-select-native { min-height: 0; width: 1px; padding: 0; }
 @media (max-width: 1100px) { .campaign-item { grid-template-columns: repeat(2,minmax(0,1fr)); } .campaign-product { grid-column: 1/-1; } .campaign-offers { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 640px) { .campaign-fields, .campaign-offers, .campaign-highlights { grid-template-columns: minmax(0,1fr); } .campaign-filter, .campaign-cancel, .campaign-list-item { flex-direction: column; align-items: stretch; } .campaigns .product-combobox__toggle { display: none !important; } }
+.campaigns [hidden] { display: none !important; }
+.campaign-planner-toggle, .campaign-planner { grid-column: 1 / -1; min-width: 0; }
+.campaign-planner-toggle { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+.campaign-planner-toggle label { margin: 0; flex: 1; cursor: pointer; }
+.campaigns .campaign-planner-toggle input[type="checkbox"] { flex: 0 0 20px; width: 20px; height: 20px; min-height: 20px; padding: 0; accent-color: var(--money-strong); }
+.campaign-planned .campaign-product { grid-column: 1 / -2; }
+.campaign-planner { padding-top: 8px; }
+.campaign-simulation-fields { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 20px; align-items: end; margin-bottom: 16px; }
+.campaign-simulation-fields output { display: block; padding: 14px 0; font-family: var(--font-mono); }
+.campaign-plan-scroll { overflow-x: auto; max-width: 100%; margin: 18px 0; border: 1px solid var(--line); border-radius: 12px; }
+.campaign-plan-table { min-width: 1000px; width: 100%; border-collapse: collapse; }
+.campaign-plan-table th, .campaign-plan-table td { padding: 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.campaign-plan-table th { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); }
+.campaign-plan-table td:first-child { min-width: 170px; }
+.campaign-plan-table input, .campaign-plan-table select { min-width: 88px; padding: 9px; }
+.campaign-plan-table td:nth-child(3) { min-width: 130px; }
+.campaign-plan-table td:nth-child(4) { width: 88px; }
+.campaign-plan-table strong, .campaign-plan-table small { display: block; font-variant-numeric: tabular-nums; line-height: 1.7; }
+.campaign-plan-table small { color: var(--ink-soft); font-size: 12px; }
+.campaign-normal { background: var(--paper, #f4f0e7); min-width: 180px; }
+.campaign-proposed { background: rgba(25, 110, 92, .05); min-width: 245px; }
+.campaign-saved-plans { min-width: 0; }
+.campaign-saved-plan { padding: 14px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.campaign-saved-plan h3 { font-size: 16px; margin: 0 0 8px; }
+.campaign-saved-plan p { font-size: 13px; margin: 6px 0; }
+.campaign-saved-plan strong { font-size: 14px; color: var(--money-strong); }
+.campaign-sale-summary p { margin: 12px 0; }
+.campaign-sale-summary > strong { font-family: var(--font-mono); font-size: 22px; color: var(--money-strong); }
+@media (max-width: 700px) { .campaign-simulation-fields { grid-template-columns: 1fr; gap: 12px; } }
+@media (max-width: 1100px) { .campaign-planned .campaign-product { grid-column: 1 / -1; } .campaign-planned > [data-remove] { grid-column: -2 / -1; justify-self: end; } }

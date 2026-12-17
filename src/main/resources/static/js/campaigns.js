@@ -62,7 +62,7 @@
         [...rows.children].forEach((row, index) => {
             row.querySelectorAll('[data-field]').forEach(input => {
                 input.name = `items[${index}].${input.dataset.field}`; input.id = `campaign-${input.dataset.field}-${index}`;
-                input.previousElementSibling.htmlFor = input.id;
+                if (input.previousElementSibling) input.previousElementSibling.htmlFor = input.id;
             });
             const select = row.querySelector('[data-field="productId"]');
             const input = row.querySelector('.product-combobox__input');
@@ -80,6 +80,11 @@
                 }));
                 close(row);
             }
+            if (row.dataset.chosenProduct !== select.value) {
+                row.dataset.chosenProduct = select.value;
+                input.value = select.value ? select.selectedOptions[0].textContent.trim() : '';
+                input.setCustomValidity(select.value ? '' : 'Seleccione un producto del catálogo');
+            }
             const normal = cents(select.selectedOptions[0]?.dataset.price);
             const valueInput = row.querySelector('[data-field="discountValue"]');
             const value = cents(valueInput.value);
@@ -90,6 +95,7 @@
             row.querySelector('[data-normal]').textContent = money(normal);
             row.querySelector('[data-offer]').textContent = money(offer > 0n ? offer : 0n);
             valueInput.setCustomValidity(select.value && (offer <= 0n || offer >= normal) ? 'La oferta debe ser positiva y menor al precio normal' : '');
+            if (window.CampaignPlanner) window.CampaignPlanner.refresh(row, index);
             row.querySelector('[data-remove]').disabled = rows.children.length === 1;
         });
         add.disabled = rows.children.length >= 100;
@@ -97,11 +103,17 @@
     add.addEventListener('click', () => {
         if (rows.children.length >= 100) return;
         const row = prototype.cloneNode(true); row.querySelectorAll('[data-field]').forEach(input => { input.value = input.dataset.field === 'discountMode' ? 'FIXED_PRICE' : ''; });
+        row.querySelector('[data-field="planned"]').checked = false;
+        row.querySelector('[data-plan-rows]').replaceChildren();
         rows.append(row); refresh(); row.querySelector('.product-combobox__input').focus();
     });
     rows.addEventListener('input', refresh);
     rows.addEventListener('change', refresh);
-    rows.addEventListener('click', event => { if (event.target.closest('[data-remove]') && rows.children.length > 1) { event.target.closest('.campaign-item').remove(); refresh(); } });
+    rows.addEventListener('click', event => {
+        if (window.CampaignPlanner) window.CampaignPlanner.click(event);
+        if (event.target.closest('[data-remove]') && rows.children.length > 1) { event.target.closest('.campaign-item').remove(); refresh(); }
+        if (event.target.closest('[data-add-plan], [data-remove-plan]')) refresh();
+    });
     document.addEventListener('click', event => { if (!event.target.closest('.product-combobox')) [...rows.children].forEach(close); });
     const start = document.getElementById('startDate'), end = document.getElementById('endDate');
     start.addEventListener('change', () => { end.min = start.value; });

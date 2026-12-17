@@ -18,6 +18,12 @@ public class CampaignOffer {
     private final BigDecimal offerPrice;
     private final LocalDate endDate;
     private final int stock;
+    private final java.util.List<CampaignPlanView> plans;
+
+    public CampaignPlanView selectPlan(Long id) {
+        return plans.stream().filter(plan -> plan.id().equals(id)).findFirst()
+                .orElseThrow(() -> new InvalidCampaignException("Seleccione un plan de esta oferta"));
+    }
 
     public CampaignOffer(CampaignItem item) {
         itemId = item.getId();
@@ -31,5 +37,6 @@ public class CampaignOffer {
         offerPrice = item.getOfferPrice();
         endDate = item.getCampaign().getEndDate();
         stock = item.getProduct().getStockAvailable();
+        plans = item.getPlans().stream().map(CampaignPlanView::new).toList();
     }
 }

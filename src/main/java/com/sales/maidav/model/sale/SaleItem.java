@@ -9,6 +9,14 @@ import java.math.BigDecimal;
 @Entity
 @Table(name = "sale_items")
 public class SaleItem extends BaseEntity {
+    @Column(name = "campaign_plan_id")
+    private Long campaignPlanId;
+    @Column(name = "campaign_plan_name", length = 100)
+    private String campaignPlanName;
+    public Long getCampaignPlanId() { return campaignPlanId; }
+    public void setCampaignPlanId(Long value) { campaignPlanId = value; }
+    public String getCampaignPlanName() { return campaignPlanName; }
+    public void setCampaignPlanName(String value) { campaignPlanName = value; }
     @Column(name = "campaign_item_id")
     private Long campaignItemId;
     @Column(name = "campaign_name", length = 150)

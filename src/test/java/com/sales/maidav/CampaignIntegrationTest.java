@@ -188,6 +188,13 @@ class CampaignIntegrationTest {
                 .andExpect(status().is3xxRedirection());
         assertThat(jdbc.queryForObject("select total_amount from sales where seller_id=?", BigDecimal.class, vendorId)).isEqualByComparingTo("800");
         assertThat(stock()).isEqualTo(9);
+        var planned = service.findOffer(service.create(plannedForm(), userId).getItems().getFirst().getId());
+        mvc.perform(get("/sales/new").param("campaignItemId",planned.getItemId().toString()).with(user(vendorEmail).roles("VENDEDOR")))
+                .andExpect(status().isOk()).andExpect(content().string(not(containsString("Base simulada"))));
+        mvc.perform(planPost(planned,planned.getPlans().get(1),"1350",null,UUID.randomUUID().toString()).with(user(vendorEmail).roles("VENDEDOR")))
+                .andExpect(status().is3xxRedirection());
+        assertThat(jdbc.queryForObject("select sum(total_amount) from sales where seller_id=?", BigDecimal.class, vendorId)).isEqualByComparingTo("2150");
+        assertThat(stock()).isEqualTo(8);
     }
 
     @Test
@@ -268,6 +275,144 @@ class CampaignIntegrationTest {
         form.setStartDate(LocalDate.now()); form.setEndDate(LocalDate.now().plusDays(7)); form.setOperationKey(UUID.randomUUID().toString());
         CampaignForm.Item item = new CampaignForm.Item(); item.setProductId(productId); item.setDiscountMode(DiscountMode.FIXED_PRICE); item.setDiscountValue(new BigDecimal("800"));
         form.setItems(new ArrayList<>(List.of(item))); return form;
+    }
+
+    @Test
+    void savesPlanSnapshotsWithoutChangingCatalogAndRendersComparativePages() throws Exception {
+        Campaign campaign = service.create(plannedForm(), userId);
+        var item = campaign.getItems().getFirst();
+        assertThat(item.getSimulationBase()).isEqualByComparingTo("500");
+        assertThat(item.getReferenceBase()).isEqualByComparingTo("200");
+        assertThat(jdbc.queryForObject("select cost from products where id=?", BigDecimal.class, productId)).isEqualByComparingTo("200");
+        assertThat(jdbc.queryForObject("select price_retail from products where id=?", BigDecimal.class, productId)).isEqualByComparingTo("1000");
+        var offer = service.findOffer(item.getId());
+        var cash = offer.getPlans().getFirst();
+        assertThat(cash.cashInstallment()).isEqualByComparingTo("600");
+        assertThat(cash.transferInstallment()).isEqualByComparingTo("800");
+        assertThat(offer.getPlans().get(1).getTransferTotal()).isEqualByComparingTo("1350");
+        jdbc.update("update products set cost=999,price_retail=9999 where id=?", productId);
+        assertThat(service.findOffer(item.getId()).getPlans().getFirst().cashInstallment()).isEqualByComparingTo("600");
+        savePreview("planned-detail", mvc.perform(get("/campaigns/" + campaign.getId()).with(user(email).roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("Base simulada"))).andReturn().getResponse().getContentAsString());
+        savePreview("planned-sale", mvc.perform(get("/sales/new").param("campaignItemId",item.getId().toString()).with(user(email).roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(view().name("pages/campaigns/sale")).andReturn().getResponse().getContentAsString());
+        assertThat(stock()).isEqualTo(10);
+    }
+
+    @Test
+    void bindsNestedPlansAndCreatesCampaignThroughAuthorizedPost() throws Exception {
+        String key = UUID.randomUUID().toString();
+        mvc.perform(post("/campaigns").with(user(email).roles("ADMIN")).with(csrf())
+                .param("name","Planes desde formulario").param("startDate",LocalDate.now().toString()).param("endDate",LocalDate.now().plusDays(7).toString())
+                .param("operationKey",key).param("items[0].productId",productId.toString()).param("items[0].planned","true").param("items[0].simulationBase","500")
+                .param("items[0].plans[0].name","Contado").param("items[0].plans[0].installmentCount","1").param("items[0].plans[0].multiplier","1.2").param("items[0].plans[0].reference","CASH")
+                .param("items[0].plans[1].name","Tres meses").param("items[0].plans[1].frequency","MONTHLY").param("items[0].plans[1].installmentCount","3").param("items[0].plans[1].multiplier","2"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(jdbc.queryForObject("select count(*) from campaign_plans p join campaign_items i on i.id=p.campaign_item_id join campaigns c on c.id=i.campaign_id where c.registered_by_id=?",Long.class,userId)).isEqualTo(2);
+    }
+
+    @Test
+    void confirmsCashAndTransferAtAuthorizedPricesAndRejectsTampering() throws Exception {
+        var offer = service.findOffer(service.create(plannedForm(), userId).getItems().getFirst().getId());
+        var plan = offer.getPlans().getFirst();
+        mvc.perform(planPost(offer,plan,"600","CASH",UUID.randomUUID().toString())).andExpect(status().is3xxRedirection());
+        mvc.perform(planPost(offer,plan,"800","TRANSFER",UUID.randomUUID().toString())).andExpect(status().is3xxRedirection());
+        mvc.perform(planPost(offer,plan,"600","DEBIT",UUID.randomUUID().toString())).andExpect(status().isOk()).andExpect(model().attributeExists("formError"));
+        assertThat(stock()).isEqualTo(8);
+        mvc.perform(salePost(offer.getItemId(),UUID.randomUUID().toString(),"600")).andExpect(status().isOk()).andExpect(model().attributeExists("formError"));
+        assertThat(stock()).isEqualTo(8);
+    }
+
+    @Test
+    void buildsFinancedScheduleFromStoredPlanAndKeepsSnapshotAfterCancellationAndRetry() throws Exception {
+        var campaign = service.create(plannedForm(),userId);
+        var offer = service.findOffer(campaign.getItems().getFirst().getId());
+        var plan = offer.getPlans().get(1);
+        String key = UUID.randomUUID().toString();
+        var request = planPost(offer,plan,"1350",null,key).with(req -> {req.setParameter("quantities","2"); return req;});
+        mvc.perform(request).andExpect(status().is3xxRedirection());
+        Long saleId = jdbc.queryForObject("select sale_id from sale_idempotency_keys where user_id=? and idempotency_key=?",Long.class,userId,key);
+        Long accountId = jdbc.queryForObject("select id from credit_accounts where sale_id=?",Long.class,saleId);
+        assertThat(jdbc.queryForObject("select total_amount from credit_accounts where id=?",BigDecimal.class,accountId)).isEqualByComparingTo("2700");
+        assertThat(jdbc.queryForList("select amount from credit_installments where account_id=?",BigDecimal.class,accountId)).hasSize(3).allSatisfy(amount -> assertThat(amount).isEqualByComparingTo("900"));
+        assertThat(jdbc.queryForList("select cash_amount from credit_installments where account_id=?",BigDecimal.class,accountId)).allSatisfy(amount -> assertThat(amount).isEqualByComparingTo("700"));
+        assertThat(saleItems.findBySale_IdOrderByIdAsc(saleId).getFirst().getCampaignPlanName()).isEqualTo("Tres meses");
+        service.cancel(campaign.getId(),userId);
+        mvc.perform(request).andExpect(status().is3xxRedirection());
+        assertThat(stock()).isEqualTo(8);
+        mvc.perform(planPost(offer,plan,"1350",null,UUID.randomUUID().toString())).andExpect(status().isOk()).andExpect(model().attributeExists("formError"));
+        mvc.perform(post("/sales/" + saleId + "/void").with(user(email).roles("ADMIN")).with(csrf())).andExpect(status().is3xxRedirection());
+        assertThat(stock()).isEqualTo(10);
+    }
+
+    @Test
+    void rejectsWrongPlanFrequencyCountsManualOverridesAndForeignPlan() throws Exception {
+        var offer = service.findOffer(service.create(plannedForm(),userId).getItems().getFirst().getId());
+        var plan = offer.getPlans().get(1);
+        mvc.perform(planPost(offer,plan,"1350",null,UUID.randomUUID().toString()).with(req -> {req.setParameter("weeksCount","2");return req;}))
+                .andExpect(status().isOk()).andExpect(model().attributeExists("formError"));
+        mvc.perform(planPost(offer,plan,"1350",null,UUID.randomUUID().toString()).with(req -> {req.setParameter("paymentFrequency","WEEKLY");return req;}))
+                .andExpect(status().isOk()).andExpect(model().attributeExists("formError"));
+        mvc.perform(planPost(offer,plan,"1350",null,UUID.randomUUID().toString()).param("manualInstallmentsEnabled","true").param("manualInstallmentAmounts","1"))
+                .andExpect(status().isOk()).andExpect(model().attributeExists("formError"));
+        var other = service.findOffer(service.create(plannedForm(),userId).getItems().getFirst().getId());
+        mvc.perform(planPost(offer,other.getPlans().get(1),"1350",null,UUID.randomUUID().toString()))
+                .andExpect(status().isOk()).andExpect(model().attributeExists("formError"));
+        assertThat(stock()).isEqualTo(10);
+    }
+
+    @Test
+    void dailyPlanRetainsExistingCollectionRuleWithoutCashBenefit() throws Exception {
+        CampaignForm form = plannedForm();
+        form.getItems().getFirst().getPlans().get(1).setFrequency(PaymentFrequency.DAILY);
+        var offer = service.findOffer(service.create(form,userId).getItems().getFirst().getId());
+        var plan = offer.getPlans().get(1);
+        mvc.perform(planPost(offer,plan,"1350",null,UUID.randomUUID().toString())).andExpect(status().is3xxRedirection());
+        assertThat(jdbc.queryForObject("select count(*) from credit_installments i join credit_accounts a on a.id=i.account_id join sales s on s.id=a.sale_id where s.seller_id=? and i.cash_amount is not null",Long.class,userId)).isZero();
+    }
+
+    @Test
+    void collectsStoredCashInstallmentAndAccountsForActualMoney() throws Exception {
+        var offer = service.findOffer(service.create(plannedForm(),userId).getItems().getFirst().getId());
+        String key = UUID.randomUUID().toString();
+        mvc.perform(planPost(offer,offer.getPlans().get(1),"1350",null,key)).andExpect(status().is3xxRedirection());
+        Long saleId = jdbc.queryForObject("select sale_id from sale_idempotency_keys where user_id=? and idempotency_key=?",Long.class,userId,key);
+        Long accountId = jdbc.queryForObject("select id from credit_accounts where sale_id=?",Long.class,saleId);
+        Long installmentId = jdbc.queryForObject("select id from credit_installments where account_id=? and installment_number=1",Long.class,accountId);
+        BigDecimal before = financeService.buildReport(LocalDate.now(),LocalDate.now(),0).getIncome();
+        mvc.perform(post("/accounts/" + accountId + "/pay").with(user(email).roles("ADMIN")).with(csrf())
+                .param("amount","350").param("installmentIds",installmentId.toString()).param("paymentMethod","CASH").param("operationToken",UUID.randomUUID().toString()))
+                .andExpect(status().is3xxRedirection()).andExpect(flash().attributeExists("successMessage"));
+        assertThat(jdbc.queryForObject("select paid_amount from credit_installments where id=?",BigDecimal.class,installmentId)).isEqualByComparingTo("450");
+        assertThat(jdbc.queryForObject("select balance from credit_accounts where id=?",BigDecimal.class,accountId)).isEqualByComparingTo("900");
+        assertThat(financeService.buildReport(LocalDate.now(),LocalDate.now(),0).getIncome()).isEqualByComparingTo(before.add(new BigDecimal("350")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,1,1", "500,0,1", "500,2,366", "500,2,0", "500,1.12345,3", "9999999999,9999,3"})
+    void invalidPlanAmountsRollback(String base,String multiplier,int count) {
+        var form = plannedForm();
+        var item = form.getItems().getFirst(); item.setSimulationBase(new BigDecimal(base));
+        item.getPlans().get(1).setMultiplier(new BigDecimal(multiplier)); item.getPlans().get(1).setInstallmentCount(count);
+        assertThatThrownBy(() -> service.create(form,userId)).isInstanceOf(InvalidCampaignException.class);
+        assertThat(jdbc.queryForObject("select count(*) from campaigns where registered_by_id=?",Long.class,userId)).isZero();
+        assertThat(stock()).isEqualTo(10);
+    }
+
+    private CampaignForm plannedForm() {
+        var form = form(); var item = form.getItems().getFirst(); item.setPlanned(true); item.setSimulationBase(new BigDecimal("500"));
+        var cash = new CampaignForm.Plan(); cash.setName("Contado"); cash.setMultiplier(new BigDecimal("1.2")); cash.setReference("CASH");
+        var monthly = new CampaignForm.Plan(); monthly.setName("Tres meses"); monthly.setFrequency(PaymentFrequency.MONTHLY); monthly.setInstallmentCount(3); monthly.setMultiplier(new BigDecimal("2"));
+        item.setPlans(new ArrayList<>(List.of(cash,monthly))); return form;
+    }
+
+    private MockHttpServletRequestBuilder planPost(CampaignOffer offer, CampaignPlanView plan, String price, String method, String key) {
+        var request = post("/sales").with(user(email).roles("ADMIN")).with(csrf()).param("clientId",clientId.toString()).param("campaignItemId",offer.getItemId().toString())
+                .param("campaignPlanId",plan.id().toString()).param("idempotencyKey",key).param("productIds",productId.toString()).param("quantities","1").param("unitPrices",price)
+                .param("saleDate",LocalDate.now().toString()).param("paymentType",plan.isFinanced() ? "CREDIT" : "CASH");
+        if (plan.isFinanced()) request.param("paymentFrequency",plan.frequency().name()).param("weeksCount",String.valueOf(plan.count())).param("firstDueDate",LocalDate.now().plusDays(1).toString());
+        else request.param("paymentCollectionMethod",method);
+        return request;
     }
 
     private MockHttpServletRequestBuilder salePost(Long itemId, String key, String price) {
