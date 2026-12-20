@@ -22,6 +22,9 @@ public interface ProductService {
     List<Product> findLowStock();
     Product findByBarcode(String barcode);
     Page<Product> findPageForListing(boolean lowStock, boolean includeOutOfStock, String q, Long providerId, String updateAgeFilter, Pageable pageable);
+    Page<Product> findPendingPricePage(MonthlyPriceFilter filter, MonthlyPriceFilter.Period period, Pageable pageable);
+    MonthlyPricePreview previewMonthlyIncrease(MonthlyPriceFilter filter, BigDecimal percentage);
+    long applyMonthlyIncrease(MonthlyPricePreview preview);
     long bulkAdjustPrices(BigDecimal percentage, Long providerId, PriceAdjustmentType adjustmentType, PriceAdjustmentScope scope);
     List<ProductPriceAdjustment> findRecentAdjustments();
     Map<Long, String> findAdjustmentProductCodes(List<Long> adjustmentIds);

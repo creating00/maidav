@@ -64,7 +64,9 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public Product update(Long id, Product data) {
-        Product product = findById(id);
+        Product product = productRepository.findByIdForUpdate(id)
+                .filter(Product::isActive)
+                .orElseThrow(() -> new InvalidProductException("Producto no encontrado o inactivo"));
         String preservedProductCode = (product.getProductCode() == null || product.getProductCode().isBlank())
                 ? generateUniqueProductCode()
                 : product.getProductCode();
@@ -139,9 +141,6 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public Page<Product> findPageForListing(boolean lowStock, boolean includeOutOfStock, String q, Long providerId, String updateAgeFilter, Pageable pageable) {
-        String normalizedTerm = (q == null || q.isBlank())
-                ? null
-                : "%" + SearchTextNormalizer.normalize(q) + "%";
         LocalDateTime updatedAfter = null;
         LocalDateTime updatedBefore = null;
         LocalDateTime now = LocalDateTime.now();
@@ -163,13 +162,34 @@ public class ProductServiceImpl implements ProductService {
                 lowStock,
                 includeOutOfStock,
                 providerId,
-                normalizedTerm,
+                normalizeSearchTerm(q),
                 applyUpdatedAfter,
                 applyUpdatedAfter ? updatedAfter : now,
                 applyUpdatedBefore,
                 applyUpdatedBefore ? updatedBefore : now,
                 pageable
         );
+        return loadProductPage(productIds, pageable);
+    }
+
+    @Override
+    public Page<Product> findPendingPricePage(MonthlyPriceFilter filter, MonthlyPriceFilter.Period period,
+                                             Pageable pageable) {
+        return loadProductPage(findPendingPriceIds(filter, period, pageable), pageable);
+    }
+
+    private Page<Long> findPendingPriceIds(MonthlyPriceFilter filter, MonthlyPriceFilter.Period period,
+                                           Pageable pageable) {
+        return productRepository.findPendingPriceIds(filter.scope().name(), filter.stock().name(),
+                normalizeSearchTerm(filter.query()), filter.providerId(), period.firstDay().atStartOfDay(),
+                period.lastDay().plusDays(1).atStartOfDay(), pageable);
+    }
+
+    private String normalizeSearchTerm(String query) {
+        return query == null || query.isBlank() ? null : "%" + SearchTextNormalizer.normalize(query) + "%";
+    }
+
+    private Page<Product> loadProductPage(Page<Long> productIds, Pageable pageable) {
         if (productIds.isEmpty()) {
             return new PageImpl<>(List.of(), pageable, productIds.getTotalElements());
         }
@@ -185,6 +205,39 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    public MonthlyPricePreview previewMonthlyIncrease(MonthlyPriceFilter filter, BigDecimal percentage) {
+        MonthlyPriceFilter.Period period = MonthlyPriceFilter.Period.current();
+        if (!period.open()) {
+            throw new InvalidProductException("El período mensual de ajustes está cerrado");
+        }
+        if (percentage == null || percentage.signum() <= 0 || percentage.compareTo(new BigDecimal("9999.99")) > 0
+                || percentage.stripTrailingZeros().scale() > 2) {
+            throw new InvalidProductException("Ingrese un porcentaje mayor a cero, de hasta 9999,99, con un máximo de dos decimales");
+        }
+        List<Long> ids = findPendingPriceIds(filter, period, Pageable.unpaged()).getContent();
+        if (ids.isEmpty()) {
+            throw new InvalidProductException("No hay productos pendientes para actualizar");
+        }
+        return new MonthlyPricePreview(filter, period, percentage, ids);
+    }
+
+    @Override
+    public long applyMonthlyIncrease(MonthlyPricePreview preview) {
+        List<Product> products = productRepository.lockProducts(preview.productIds());
+        MonthlyPriceFilter.Period period = MonthlyPriceFilter.Period.current();
+        if (!period.open() || !period.equals(preview.period())) {
+            throw new InvalidProductException("El período de la vista previa se cerró");
+        }
+        MonthlyPriceFilter filter = preview.filter();
+        List<Long> ids = findPendingPriceIds(filter, period, Pageable.unpaged()).getContent();
+        if (products.size() != ids.size() || !ids.equals(preview.productIds())) {
+            throw new InvalidProductException("Cambió el listado de productos pendientes. Vuelva a revisar el aumento.");
+        }
+        return applyPriceAdjustment(products, preview.percentage(), filter.providerId(), PriceAdjustmentType.INCREASE,
+                filter.scope(), true);
+    }
+
+    @Override
     public long bulkAdjustPrices(BigDecimal percentage, Long providerId, PriceAdjustmentType adjustmentType, PriceAdjustmentScope scope) {
         if (percentage == null || percentage.compareTo(BigDecimal.ZERO) <= 0) {
             throw new InvalidProductException("El porcentaje debe ser mayor a cero");
@@ -196,20 +249,41 @@ public class ProductServiceImpl implements ProductService {
             throw new InvalidProductException("Alcance de ajuste invalido");
         }
 
-        List<Product> products = providerId == null
-                ? productRepository.findAllByActiveTrue()
-                : productRepository.findByProvider_IdAndActiveTrue(providerId);
+        List<Long> ids = productRepository.findActiveIds(providerId);
+        List<Product> products = ids.isEmpty() ? List.of() : productRepository.lockProducts(ids).stream()
+                .filter(Product::isActive)
+                .filter(product -> providerId == null || providerId.equals(product.getProvider().getId()))
+                .toList();
 
         if (products.isEmpty()) {
             throw new InvalidProductException("No hay productos para actualizar");
         }
 
+
+        return applyPriceAdjustment(products, percentage, providerId, adjustmentType, scope, false);
+    }
+
+    private long applyPriceAdjustment(List<Product> products, BigDecimal percentage, Long providerId,
+                                      PriceAdjustmentType adjustmentType, PriceAdjustmentScope scope, boolean monthly) {
         BigDecimal factor = calculateFactor(percentage, adjustmentType);
 
         Map<Long, PriceSnapshot> beforeSnapshots = new LinkedHashMap<>();
         for (Product product : products) {
-            beforeSnapshots.put(product.getId(), PriceSnapshot.from(product));
+            PriceSnapshot before = PriceSnapshot.from(product);
+            if (monthly) {
+                BigDecimal currentPrice = scope == PriceAdjustmentScope.RETAIL ? before.retailNet() : before.wholesaleNet();
+                if (currentPrice.compareTo(scalePrice(currentPrice, factor)) == 0) {
+                    continue;
+                }
+            }
             applyFactor(product, factor, scope);
+            if (monthly) {
+                validateAdjustedPrice(product, scope);
+            }
+            beforeSnapshots.put(product.getId(), before);
+        }
+        if (beforeSnapshots.isEmpty()) {
+            throw new InvalidProductException("El aumento no cambia ningún precio después del redondeo");
         }
 
         ProductPriceAdjustment adjustment = new ProductPriceAdjustment();
@@ -218,12 +292,13 @@ public class ProductServiceImpl implements ProductService {
         adjustment.setFactorApplied(factor.setScale(8, RoundingMode.HALF_UP));
         adjustment.setScope(scope);
         adjustment.setProvider(providerId == null ? null : products.get(0).getProvider());
-        adjustment.setProductsAffected(products.size());
+        adjustment.setProductsAffected(beforeSnapshots.size());
         adjustment.setCreatedBy(currentUsername());
         adjustment.setUndone(false);
         productPriceAdjustmentRepository.save(adjustment);
 
         List<ProductPriceAdjustmentItem> items = products.stream()
+                .filter(product -> beforeSnapshots.containsKey(product.getId()))
                 .map(product -> {
                     ProductPriceAdjustmentItem item = new ProductPriceAdjustmentItem();
                     item.setAdjustment(adjustment);
@@ -236,7 +311,15 @@ public class ProductServiceImpl implements ProductService {
                 .toList();
         productPriceAdjustmentItemRepository.saveAll(items);
 
-        return products.size();
+        return beforeSnapshots.size();
+    }
+
+    private void validateAdjustedPrice(Product product, PriceAdjustmentScope scope) {
+        BigDecimal net = scope == PriceAdjustmentScope.RETAIL ? product.getPriceRetailNet() : product.getPriceWholesaleNet();
+        BigDecimal gross = scope == PriceAdjustmentScope.RETAIL ? product.getPriceRetail() : product.getPriceWholesale();
+        if (net.precision() > 12 || gross.precision() > 12) {
+            throw new InvalidProductException("El aumento supera el importe admitido para el producto " + product.getProductCode());
+        }
     }
 
     @Override
@@ -280,24 +363,17 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public void undoAdjustment(Long adjustmentId) {
-        ProductPriceAdjustment adjustment = productPriceAdjustmentRepository.findById(adjustmentId)
-                .orElseThrow(() -> new InvalidProductException("Ajuste no encontrado"));
+        ProductPriceAdjustment adjustment = productPriceAdjustmentRepository.findByIdAndUndoneFalse(adjustmentId)
+                .orElseThrow(() -> new InvalidProductException("Ajuste no encontrado o ya deshecho"));
 
-        if (adjustment.isUndone()) {
-            throw new InvalidProductException("El ajuste ya fue deshecho");
-        }
-
-        List<Long> productIds = productPriceAdjustmentItemRepository.findByAdjustment_Id(adjustmentId).stream()
-                .map(item -> item.getProduct().getId())
-                .distinct()
-                .toList();
+        List<Long> productIds = productPriceAdjustmentItemRepository.findProductIdsByAdjustment(adjustmentId);
 
         if (productIds.isEmpty()) {
             throw new InvalidProductException("No hay productos para deshacer el ajuste");
         }
 
+        List<Product> products = productRepository.lockProducts(productIds);
         List<ProductPriceAdjustmentItem> adjustmentItems = productPriceAdjustmentItemRepository.findByAdjustment_Id(adjustmentId);
-        List<Product> products = productRepository.findAllById(productIds);
 
         boolean restoredFromSnapshots = false;
         Map<Long, ProductPriceAdjustmentItem> itemByProductId = adjustmentItems.stream()
@@ -404,15 +480,19 @@ public class ProductServiceImpl implements ProductService {
     }
 
     private void recalcPrices(Product product) {
+        recalcPrices(product, PriceAdjustmentScope.ALL);
+    }
+
+    private void recalcPrices(Product product, PriceAdjustmentScope scope) {
         BigDecimal vatMultiplier = BigDecimal.ONE
                 .add(product.getVatRate().divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP));
 
-        product.setPriceWholesale(
-                product.getPriceWholesaleNet().multiply(vatMultiplier).setScale(2, RoundingMode.HALF_UP)
-        );
-        product.setPriceRetail(
-                product.getPriceRetailNet().multiply(vatMultiplier).setScale(2, RoundingMode.HALF_UP)
-        );
+        if (scope != PriceAdjustmentScope.RETAIL) {
+            product.setPriceWholesale(product.getPriceWholesaleNet().multiply(vatMultiplier).setScale(2, RoundingMode.HALF_UP));
+        }
+        if (scope != PriceAdjustmentScope.WHOLESALE) {
+            product.setPriceRetail(product.getPriceRetailNet().multiply(vatMultiplier).setScale(2, RoundingMode.HALF_UP));
+        }
     }
 
     private void saveManualAdjustmentIfNeeded(Product product, PriceSnapshot before) {
@@ -458,16 +538,21 @@ public class ProductServiceImpl implements ProductService {
     }
 
     private void restoreSnapshot(Product product, ProductPriceAdjustmentItem item) {
-        if (item.getPreviousCost() != null) {
+        if (changedPrice(item.getPreviousCost(), item.getNewCost())) {
             product.setCost(item.getPreviousCost());
         }
-        if (item.getPreviousPriceWholesaleNet() != null) {
+        if (changedPrice(item.getPreviousPriceWholesaleNet(), item.getNewPriceWholesaleNet())) {
             product.setPriceWholesaleNet(item.getPreviousPriceWholesaleNet());
+            recalcPrices(product, PriceAdjustmentScope.WHOLESALE);
         }
-        if (item.getPreviousPriceRetailNet() != null) {
+        if (changedPrice(item.getPreviousPriceRetailNet(), item.getNewPriceRetailNet())) {
             product.setPriceRetailNet(item.getPreviousPriceRetailNet());
+            recalcPrices(product, PriceAdjustmentScope.RETAIL);
         }
-        recalcPrices(product);
+    }
+
+    private boolean changedPrice(BigDecimal previous, BigDecimal adjusted) {
+        return previous != null && (adjusted == null || previous.compareTo(adjusted) != 0);
     }
 
     private BigDecimal calculateFactor(BigDecimal percentage, PriceAdjustmentType adjustmentType) {
@@ -483,15 +568,19 @@ public class ProductServiceImpl implements ProductService {
 
     private void applyFactor(Product product, BigDecimal factor, PriceAdjustmentScope scope) {
         if (scope == PriceAdjustmentScope.ALL) {
-            product.setCost(product.getCost().multiply(factor).setScale(2, RoundingMode.HALF_UP));
-            product.setPriceWholesaleNet(product.getPriceWholesaleNet().multiply(factor).setScale(2, RoundingMode.HALF_UP));
-            product.setPriceRetailNet(product.getPriceRetailNet().multiply(factor).setScale(2, RoundingMode.HALF_UP));
-        } else if (scope == PriceAdjustmentScope.WHOLESALE) {
-            product.setPriceWholesaleNet(product.getPriceWholesaleNet().multiply(factor).setScale(2, RoundingMode.HALF_UP));
-        } else if (scope == PriceAdjustmentScope.RETAIL) {
-            product.setPriceRetailNet(product.getPriceRetailNet().multiply(factor).setScale(2, RoundingMode.HALF_UP));
+            product.setCost(scalePrice(product.getCost(), factor));
         }
-        recalcPrices(product);
+        if (scope != PriceAdjustmentScope.RETAIL) {
+            product.setPriceWholesaleNet(scalePrice(product.getPriceWholesaleNet(), factor));
+        }
+        if (scope != PriceAdjustmentScope.WHOLESALE) {
+            product.setPriceRetailNet(scalePrice(product.getPriceRetailNet(), factor));
+        }
+        recalcPrices(product, scope);
+    }
+
+    private BigDecimal scalePrice(BigDecimal price, BigDecimal factor) {
+        return price.multiply(factor).setScale(2, RoundingMode.HALF_UP);
     }
 
     private String currentUsername() {

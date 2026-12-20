@@ -8,10 +8,13 @@ import com.sales.maidav.model.settings.CompanySettings;
 import com.sales.maidav.service.client.ClientService;
 import com.sales.maidav.service.product.DuplicateProductCodeException;
 import com.sales.maidav.service.product.InvalidProductException;
+import com.sales.maidav.service.product.MonthlyPriceFilter;
+import com.sales.maidav.service.product.MonthlyPricePreview;
 import com.sales.maidav.service.product.ProductService;
 import com.sales.maidav.service.product.ProviderService;
 import com.sales.maidav.service.settings.CompanySettingsService;
 import com.sales.maidav.service.export.ExportDocumentService;
+import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -47,6 +50,9 @@ import java.util.UUID;
 public class ProductController {
 
     private static final int PRODUCT_PAGE_SIZE = 15;
+    private static final String MONTHLY_PREVIEW_SESSION_ATTRIBUTE = ProductController.class.getName() + ".monthlyPreview";
+
+    private record MonthlyConfirmation(UUID token, MonthlyPricePreview preview) {}
 
     @InitBinder
     public void initBinder(WebDataBinder binder) {
@@ -145,6 +151,32 @@ public class ProductController {
         model.addAttribute("q", q);
         model.addAttribute("providerId", providerId);
         model.addAttribute("updateAgeFilter", updateAgeFilter);
+        model.addAttribute("focusProductId", productId);
+        return renderListing(productsPage, model);
+    }
+
+    @GetMapping("/pending-prices")
+    @PreAuthorize("hasAuthority('PRODUCT_READ')")
+    public String pendingPrices(@RequestParam(defaultValue = "RETAIL") PriceAdjustmentScope scope,
+                                @RequestParam(defaultValue = "ALL") MonthlyPriceFilter.Stock stock,
+                                @RequestParam(required = false) String q,
+                                @RequestParam(required = false) Long providerId,
+                                @RequestParam(defaultValue = "0") int page, Model model) {
+        if (scope == PriceAdjustmentScope.ALL) {
+            return "redirect:/products/pending-prices";
+        }
+        MonthlyPriceFilter filter = new MonthlyPriceFilter(scope, stock, q, providerId);
+        MonthlyPriceFilter.Period period = MonthlyPriceFilter.Period.current();
+        Page<Product> productsPage = productService.findPendingPricePage(filter, period,
+                PageRequest.of(Math.max(0, page), PRODUCT_PAGE_SIZE));
+        model.addAttribute("monthlyFilter", filter);
+        model.addAttribute("monthlyPeriod", period);
+        model.addAttribute("q", q);
+        model.addAttribute("providerId", providerId);
+        return renderListing(productsPage, model);
+    }
+
+    private String renderListing(Page<Product> productsPage, Model model) {
         model.addAttribute("products", productsPage.getContent());
         model.addAttribute("productPage", productsPage);
         model.addAttribute("currentPage", productsPage.getNumber());
@@ -158,9 +190,70 @@ public class ProductController {
         model.addAttribute("adjustmentProductCodes", productService.findAdjustmentProductCodes(
                 adjustments.stream().map(ProductPriceAdjustment::getId).toList()
         ));
-        model.addAttribute("focusProductId", productId);
         model.addAttribute("calculatorConfig", buildCalculatorConfig());
         return "pages/products/index";
+    }
+
+    @PostMapping("/pending-prices/preview")
+    @PreAuthorize("hasAuthority('PRODUCT_READ') and hasAuthority('PRODUCT_UPDATE')")
+    public String previewMonthlyIncrease(@RequestParam PriceAdjustmentScope scope,
+                                         @RequestParam MonthlyPriceFilter.Stock stock,
+                                         @RequestParam(required = false) String q,
+                                         @RequestParam(required = false) Long providerId,
+                                         @RequestParam BigDecimal percentage, HttpSession session,
+                                         RedirectAttributes redirectAttributes) {
+        redirectMonthlyFilters(scope, stock, q, providerId, redirectAttributes);
+        session.removeAttribute(MONTHLY_PREVIEW_SESSION_ATTRIBUTE);
+        try {
+            MonthlyPricePreview preview = productService.previewMonthlyIncrease(
+                    new MonthlyPriceFilter(scope, stock, q, providerId), percentage);
+            UUID token = UUID.randomUUID();
+            session.setAttribute(MONTHLY_PREVIEW_SESSION_ATTRIBUTE, new MonthlyConfirmation(token, preview));
+            redirectAttributes.addFlashAttribute("monthlyConfirmationToken", token);
+            redirectAttributes.addFlashAttribute("monthlyPreview", preview);
+        } catch (InvalidProductException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+        }
+        return "redirect:/products/pending-prices";
+    }
+
+    @PostMapping("/pending-prices/confirm")
+    @PreAuthorize("hasAuthority('PRODUCT_READ') and hasAuthority('PRODUCT_UPDATE')")
+    public String confirmMonthlyIncrease(@RequestParam UUID token, HttpSession session,
+                                         RedirectAttributes redirectAttributes) {
+        MonthlyConfirmation confirmation = (MonthlyConfirmation) session.getAttribute(MONTHLY_PREVIEW_SESSION_ATTRIBUTE);
+        if (confirmation == null || !confirmation.token().equals(token)) {
+            redirectAttributes.addFlashAttribute("errorMessage", "La vista previa ya no está disponible. Vuelva a revisar el aumento.");
+            return "redirect:/products/pending-prices";
+        }
+        session.removeAttribute(MONTHLY_PREVIEW_SESSION_ATTRIBUTE);
+        MonthlyPricePreview preview = confirmation.preview();
+        MonthlyPriceFilter filter = preview.filter();
+        redirectMonthlyFilters(filter.scope(), filter.stock(), filter.query(), filter.providerId(), redirectAttributes);
+        try {
+            long updated = productService.applyMonthlyIncrease(preview);
+            long unchanged = preview.productIds().size() - updated;
+            String message = "Precios actualizados: " + updated + " producto(s).";
+            if (unchanged > 0) {
+                message += " Sin cambio después del redondeo: " + unchanged + ".";
+            }
+            redirectAttributes.addFlashAttribute("successMessage", message);
+        } catch (InvalidProductException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+        }
+        return "redirect:/products/pending-prices";
+    }
+
+    private void redirectMonthlyFilters(PriceAdjustmentScope scope, MonthlyPriceFilter.Stock stock, String q,
+                                        Long providerId, RedirectAttributes redirectAttributes) {
+        redirectAttributes.addAttribute("scope", scope.name());
+        redirectAttributes.addAttribute("stock", stock.name());
+        if (q != null && !q.isBlank()) {
+            redirectAttributes.addAttribute("q", q);
+        }
+        if (providerId != null) {
+            redirectAttributes.addAttribute("providerId", providerId);
+        }
     }
 
     @GetMapping("/price-list/export")
