@@ -129,4 +129,45 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     @EntityGraph(attributePaths = "provider")
     List<Product> findByIdIn(List<Long> ids);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Product p where p.id in :ids order by p.id")
+    List<Product> lockProducts(@Param("ids") List<Long> ids);
+
+    @Query("select p.id from Product p where p.active = true and (:providerId is null or p.provider.id = :providerId)")
+    List<Long> findActiveIds(@Param("providerId") Long providerId);
+
+    String PENDING_PRICE_FILTER = """
+            from products p
+            join providers provider on provider.id = p.provider_id
+            where p.active = true
+              and (:stock = 'ALL' or (:stock = 'IN_STOCK' and p.stock_available > 0)
+                                  or (:stock = 'OUT_OF_STOCK' and p.stock_available <= 0))
+              and (cast(:providerId as bigint) is null or p.provider_id = :providerId)
+              and (cast(:term as text) is null
+                   or lower(unaccent(coalesce(p.product_code, ''))) like :term
+                   or lower(unaccent(coalesce(p.barcode, ''))) like :term
+                   or lower(unaccent(p.description)) like :term
+                   or lower(unaccent(provider.name)) like :term)
+              and (p.created_at < :periodStart or p.created_at >= :periodEnd)
+              and not exists (
+                  select 1 from product_price_adjustment_items item
+                  join product_price_adjustments adjustment on adjustment.id = item.adjustment_id
+                  where item.product_id = p.id and adjustment.undone = false
+                    and adjustment.created_at >= :periodStart and adjustment.created_at < :periodEnd
+                    and adjustment.scope in ('ALL', :scope)
+                    and case when :scope = 'RETAIL' then
+                         coalesce(item.previous_price_retail_net <> item.new_price_retail_net,
+                                  adjustment.adjustment_type <> 'MANUAL')
+                        else coalesce(item.previous_price_wholesale_net <> item.new_price_wholesale_net,
+                                      adjustment.adjustment_type <> 'MANUAL') end
+              )
+            """;
+
+    @Query(value = "select p.id " + PENDING_PRICE_FILTER + " order by p.id",
+            countQuery = "select count(*) " + PENDING_PRICE_FILTER, nativeQuery = true)
+    Page<Long> findPendingPriceIds(@Param("scope") String scope, @Param("stock") String stock,
+                                   @Param("term") String term, @Param("providerId") Long providerId,
+                                   @Param("periodStart") LocalDateTime periodStart,
+                                   @Param("periodEnd") LocalDateTime periodEnd, Pageable pageable);
 }

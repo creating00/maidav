@@ -50,7 +50,15 @@
         <a th:href="@{/products(includeOutOfStock=${includeOutOfStock})}" class="text-sm text-amber-900 hover:underline">Ver todos</a>
     </div>
 
-    <form method="get" th:action="@{/products}" class="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <nav aria-label="Vistas de productos" class="mb-4 flex flex-wrap gap-2 text-sm">
+        <a th:href="@{/products}" th:attr="aria-current=${monthlyFilter == null ? 'page' : null}"
+           class="rounded border border-slate-300 px-3 py-2 aria-[current=page]:bg-slate-800 aria-[current=page]:text-white">Catálogo</a>
+        <a th:href="@{/products/pending-prices(q=${q},providerId=${providerId})}"
+           th:attr="aria-current=${monthlyFilter != null ? 'page' : null}"
+           class="rounded border border-slate-300 px-3 py-2 aria-[current=page]:bg-slate-800 aria-[current=page]:text-white">Precios pendientes</a>
+    </nav>
+
+    <form th:if="${monthlyFilter == null}" method="get" th:action="@{/products}" class="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(180px,1fr)_minmax(220px,1fr)_auto_auto] lg:items-end">
             <div>
                 <label class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Buscar</label>
@@ -90,6 +98,76 @@
             <a th:href="@{/products}" class="rounded border border-slate-200 px-4 py-2 text-center text-slate-600 hover:bg-slate-50">Limpiar</a>
         </div>
     </form>
+
+    <section th:if="${monthlyFilter != null}" aria-labelledby="pending-price-title"
+             class="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+                <h2 id="pending-price-title" class="text-base font-semibold text-slate-900">Actualización mensual de precios</h2>
+                <p class="text-sm text-slate-600"
+                   th:text="|Del ${#temporals.format(monthlyPeriod.firstDay(), 'dd/MM/yyyy')} al ${#temporals.format(monthlyPeriod.lastDay(), 'dd/MM/yyyy')} inclusive|">
+                </p>
+            </div>
+            <p class="text-sm font-semibold text-slate-800" th:text="|Productos pendientes: ${productPage.totalElements}|"></p>
+        </div>
+        <form method="get" th:action="@{/products/pending-prices}" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_auto] xl:items-end">
+            <label class="block text-sm font-medium text-slate-700">
+                Buscar
+                <input name="q" th:value="${q}" placeholder="Código, barra, descripción o proveedor"
+                       class="mt-1 block w-full rounded border border-slate-300 px-3 py-2" />
+            </label>
+            <label class="block text-sm font-medium text-slate-700">
+                Proveedor
+                <select name="providerId" class="mt-1 block w-full rounded border border-slate-300 px-3 py-2">
+                    <option value="">Todos los proveedores</option>
+                    <option th:each="provider : ${providers}" th:value="${provider.id}"
+                            th:selected="${providerId != null and provider.id == providerId}" th:text="${provider.name}"></option>
+                </select>
+            </label>
+            <label class="block text-sm font-medium text-slate-700">
+                Lista de precios
+                <select name="scope" class="mt-1 block w-full rounded border border-slate-300 px-3 py-2">
+                    <option value="RETAIL" th:selected="${monthlyFilter.scope().name() == 'RETAIL'}">Minorista</option>
+                    <option value="WHOLESALE" th:selected="${monthlyFilter.scope().name() == 'WHOLESALE'}">Mayorista</option>
+                </select>
+            </label>
+            <label class="block text-sm font-medium text-slate-700">
+                Stock
+                <select name="stock" class="mt-1 block w-full rounded border border-slate-300 px-3 py-2">
+                    <option value="ALL" th:selected="${monthlyFilter.stock().name() == 'ALL'}">Todos</option>
+                    <option value="IN_STOCK" th:selected="${monthlyFilter.stock().name() == 'IN_STOCK'}">Con stock</option>
+                    <option value="OUT_OF_STOCK" th:selected="${monthlyFilter.stock().name() == 'OUT_OF_STOCK'}">Sin stock</option>
+                </select>
+            </label>
+            <button class="rounded border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50">Filtrar</button>
+        </form>
+
+        <div sec:authorize="hasAuthority('PRODUCT_UPDATE')" class="mt-4 border-t border-slate-200 pt-4">
+            <p th:if="${!monthlyPeriod.open()}" class="text-sm text-slate-600">El aumento por pendientes está disponible durante el período indicado.</p>
+            <form th:if="${monthlyPeriod.open() and productPage.totalElements > 0 and monthlyPreview == null}"
+                  method="post" th:action="@{/products/pending-prices/preview}" class="flex flex-wrap items-end gap-3">
+                <input type="hidden" name="scope" th:value="${monthlyFilter.scope()}" />
+                <input type="hidden" name="stock" th:value="${monthlyFilter.stock()}" />
+                <input type="hidden" name="q" th:value="${q}" />
+                <input type="hidden" name="providerId" th:value="${providerId}" />
+                <label class="block text-sm font-medium text-slate-700">
+                    Aumento (%)
+                    <input type="number" name="percentage" min="0.01" max="9999.99" step="0.01" placeholder="Ej. 15" required
+                           class="mt-1 block w-32 rounded border border-slate-300 px-3 py-2" />
+                </label>
+                <button class="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">Revisar aumento</button>
+            </form>
+            <form th:if="${monthlyPreview != null}" method="post" th:action="@{/products/pending-prices/confirm}"
+                  class="flex flex-wrap items-center gap-3 rounded-lg bg-blue-50 p-3 text-sm text-slate-800">
+                <input type="hidden" name="token" th:value="${monthlyConfirmationToken}" />
+                <p class="grow" th:text="|Aumentar ${monthlyPreview.percentage().stripTrailingZeros().toPlainString()}% en la lista ${monthlyFilter.scope().name() == 'RETAIL' ? 'minorista' : 'mayorista'} de ${monthlyPreview.productIds().size()} producto(s).|">
+                </p>
+                <a th:href="@{/products/pending-prices(scope=${monthlyFilter.scope()},stock=${monthlyFilter.stock()},q=${q},providerId=${providerId})}"
+                   class="rounded border border-slate-300 px-3 py-2">Cancelar</a>
+                <button class="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700">Confirmar aumento</button>
+            </form>
+        </div>
+    </section>
 
     <div class="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-4">
         <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -261,7 +339,7 @@
         </div>
     </div>
 
-    <form sec:authorize="hasAuthority('PRODUCT_UPDATE')"
+    <form th:if="${monthlyFilter == null}" sec:authorize="hasAuthority('PRODUCT_UPDATE')"
           method="post"
           th:action="@{/products/bulk-increase}"
           class="mb-4 rounded border border-blue-200 bg-blue-50 p-4 flex flex-wrap gap-3 items-end">
@@ -604,7 +682,10 @@
                 Pagina 1
             </span>
             <div class="flex items-center gap-2">
-                <a th:if="${currentPage > 0}"
+                <a th:if="${currentPage > 0 and monthlyFilter != null}"
+                   th:href="@{/products/pending-prices(page=${currentPage - 1},scope=${monthlyFilter.scope()},stock=${monthlyFilter.stock()},q=${q},providerId=${providerId})}"
+                   class="rounded border border-slate-300 px-3 py-1.5 hover:bg-slate-50">Anterior</a>
+                <a th:if="${currentPage > 0 and monthlyFilter == null}"
                    th:href="@{/products(page=${currentPage - 1},lowStock=${lowStockOnly},includeOutOfStock=${includeOutOfStock},q=${q},providerId=${providerId},updateAgeFilter=${updateAgeFilter},productId=${focusProductId})}"
                    class="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100">
                     Anterior
@@ -613,7 +694,10 @@
                       class="rounded border border-slate-200 px-3 py-1.5 text-sm text-slate-400">
                     Anterior
                 </span>
-                <a th:if="${currentPage + 1 < totalPages}"
+                <a th:if="${currentPage + 1 < totalPages and monthlyFilter != null}"
+                   th:href="@{/products/pending-prices(page=${currentPage + 1},scope=${monthlyFilter.scope()},stock=${monthlyFilter.stock()},q=${q},providerId=${providerId})}"
+                   class="rounded border border-slate-300 px-3 py-1.5 hover:bg-slate-50">Siguiente</a>
+                <a th:if="${currentPage + 1 < totalPages and monthlyFilter == null}"
                    th:href="@{/products(page=${currentPage + 1},lowStock=${lowStockOnly},includeOutOfStock=${includeOutOfStock},q=${q},providerId=${providerId},updateAgeFilter=${updateAgeFilter},productId=${focusProductId})}"
                    class="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100">
                     Siguiente
