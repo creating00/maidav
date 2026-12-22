@@ -316,8 +316,8 @@ class CampaignIntegrationTest {
         var offer = service.findOffer(service.create(plannedForm(), userId).getItems().getFirst().getId());
         var plan = offer.getPlans().getFirst();
         mvc.perform(planPost(offer,plan,"600","CASH",UUID.randomUUID().toString())).andExpect(status().is3xxRedirection());
-        mvc.perform(planPost(offer,plan,"800","TRANSFER",UUID.randomUUID().toString())).andExpect(status().is3xxRedirection());
-        mvc.perform(planPost(offer,plan,"600","DEBIT",UUID.randomUUID().toString())).andExpect(status().isOk()).andExpect(model().attributeExists("formError"));
+        mvc.perform(planPost(offer,plan,"800","BANK",UUID.randomUUID().toString())).andExpect(status().is3xxRedirection());
+        mvc.perform(planPost(offer,plan,"600","BANK",UUID.randomUUID().toString())).andExpect(status().isOk()).andExpect(model().attributeExists("formError"));
         assertThat(stock()).isEqualTo(8);
         mvc.perform(salePost(offer.getItemId(),UUID.randomUUID().toString(),"600")).andExpect(status().isOk()).andExpect(model().attributeExists("formError"));
         assertThat(stock()).isEqualTo(8);

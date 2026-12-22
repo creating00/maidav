@@ -146,8 +146,10 @@ test('planned sale derives authorized cash, transfer and financed totals from th
     checkPage('planned-sale', `
         const form = document.getElementById('campaign-sale'); check(form,'Sale form rendered');
         const choice = document.getElementById('plan-choice'), method = document.getElementById('plan-method');
+        check([...method.options].map(option => option.textContent).join('|') === 'Efectivo|Débito / Transferencia','Only the standard sale collection methods are shown');
         check(document.getElementById('plan-unit-price').value === '600.00','Cash plan prefilled');
-        method.value='TRANSFER'; method.dispatchEvent(new Event('change',{bubbles:true}));
+        method.value='BANK'; method.dispatchEvent(new Event('change',{bubbles:true}));
+        check(new FormData(form).get('paymentCollectionMethod') === 'BANK','Combined option submits the standard collection method');
         check(document.getElementById('plan-unit-price').value === '800.00','Transfer uses stored offer');
         choice.selectedIndex=1; choice.dispatchEvent(new Event('change',{bubbles:true}));
         check(document.getElementById('plan-payment-type').value === 'CREDIT','Financed sale selected');
