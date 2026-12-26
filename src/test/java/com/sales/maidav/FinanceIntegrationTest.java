@@ -115,6 +115,33 @@ class FinanceIntegrationTest {
     }
 
     @Test
+    void receivedChequeEntersCashOnlyOnceWhenCredited() throws Exception {
+        LocalDate today = LocalDate.now();
+        Long accountId = account(sale("CREDIT", "ACTIVE", "10000", today.minusDays(1).atStartOfDay(), null), "OPEN");
+        jdbc.update("insert into credit_installments(account_id,installment_number,due_date,amount,status,created_at) values (?,1,?,10000,'PENDING',now())",
+                accountId, today);
+        String receipt = "/collections/accounts/" + accountId + "/cheques";
+        mvc.perform(get(receipt + "/new").with(user(email).roles("ADMIN"))).andExpect(status().isOk());
+        String token = UUID.randomUUID().toString();
+        for (int retry = 0; retry < 2; retry++) {
+            mvc.perform(post(receipt).with(user(email).roles("ADMIN")).with(csrf()).param("amount", "300")
+                    .param("dueOn", today.toString()).param("operationToken", token)).andExpect(flash().attributeExists("dueSuccess"));
+        }
+        Long id = jdbc.queryForObject("select id from finance_dues where account_id=?", Long.class, accountId);
+        assertThat(jdbc.queryForObject("select count(*) from credit_payments where account_id=?", Long.class, accountId)).isZero();
+        for (int retry = 0; retry < 2; retry++) {
+            mvc.perform(post("/finances/dues/" + id + "/settle").with(user(email).roles("ADMIN")).with(csrf()))
+                    .andExpect(flash().attributeExists("dueSuccess"));
+        }
+        entityManager.flush();
+        assertThat(jdbc.queryForObject("select count(*) from credit_payments where account_id=?", Long.class, accountId)).isEqualTo(1);
+        assertThat(service.buildReport(today, today, 0).getMethods()).anySatisfy(method -> {
+            assertThat(method.getMethod()).isEqualTo("CHEQUE");
+            assertThat(method.getIncome()).isGreaterThanOrEqualTo(new BigDecimal("300"));
+        });
+    }
+
+    @Test
     void excludesAndReportsVoidedSalesAccountsAndCreditPaymentsLinkedToCashSales() throws Exception {
         sale("CASH", "VOID", "600", DAY.atStartOfDay(), "CASH");
         Long voidSale = sale("CREDIT", "VOID", "800", DAY.atStartOfDay(), null);

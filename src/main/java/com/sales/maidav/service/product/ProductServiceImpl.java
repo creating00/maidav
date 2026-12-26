@@ -1,6 +1,8 @@
 package com.sales.maidav.service.product;
 
 import com.sales.maidav.model.product.Product;
+import com.sales.maidav.model.product.PurchaseCostDecision;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.sales.maidav.model.product.ProductPriceAdjustment;
 import com.sales.maidav.model.product.ProductPriceAdjustmentItem;
 import com.sales.maidav.model.product.PriceAdjustmentScope;
@@ -91,6 +93,26 @@ public class ProductServiceImpl implements ProductService {
         recalcPrices(product);
         saveManualAdjustmentIfNeeded(product, before);
         return product;
+    }
+
+    @Override
+    @PreAuthorize("hasAuthority('PRODUCT_UPDATE')")
+    public void applyPurchaseCost(Product product, BigDecimal newCost, PurchaseCostDecision decision) {
+        PriceSnapshot before = PriceSnapshot.from(product);
+        if (decision == PurchaseCostDecision.UPDATE_COST_AND_PRICES) {
+            if (before.cost().signum() <= 0) {
+                throw new InvalidProductException("El costo vigente debe ser positivo para recalcular precios");
+            }
+            product.setPriceWholesaleNet(before.wholesaleNet().multiply(newCost).divide(before.cost(), 2, RoundingMode.HALF_UP));
+            product.setPriceRetailNet(before.retailNet().multiply(newCost).divide(before.cost(), 2, RoundingMode.HALF_UP));
+            recalcPrices(product);
+            BigDecimal maximum = new BigDecimal("9999999999.99");
+            if (product.getPriceWholesale().compareTo(maximum) > 0 || product.getPriceRetail().compareTo(maximum) > 0) {
+                throw new InvalidProductException("Los precios recalculados superan el máximo admitido");
+            }
+        }
+        product.setCost(newCost);
+        saveManualAdjustmentIfNeeded(product, before);
     }
 
     @Override

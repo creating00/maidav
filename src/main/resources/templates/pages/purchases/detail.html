@@ -9,7 +9,12 @@
     <dl class="purchase-panel purchase-fields purchase-facts">
         <div><dt>Fecha de compra y pago</dt><dd th:text="${#temporals.format(purchase.purchaseDate, 'dd/MM/yyyy')}"></dd></div>
         <div><dt>Proveedor</dt><dd th:text="${purchase.providerName ?: 'Sin proveedor informado'}"></dd></div>
-        <div><dt>Forma de pago</dt><dd th:text="${paymentMethods[purchase.paymentMethod]}"></dd></div>
+        <div><dt>Forma de pago</dt><dd th:text="${paymentDue == null ? paymentMethods[purchase.paymentMethod] : paymentDue.kind.label}"></dd></div>
+        <div th:if="${paymentDue}">
+            <dt>Vencimiento</dt><dd th:text="${#temporals.format(paymentDue.dueOn, 'dd/MM/yyyy')}"></dd>
+            <dt>Estado de pago</dt>
+            <dd th:text="${paymentDue.pending ? 'Pendiente' : 'Pagado el ' + #temporals.format(paymentDue.settledOn, 'dd/MM/yyyy')}"></dd>
+        </div>
         <div><dt>Registrada por</dt><dd th:text="${purchase.registeredBy.email}"></dd></div>
         <div><dt>Fecha de registro</dt><dd th:text="${#temporals.format(purchase.createdAt, 'dd/MM/yyyy HH:mm')}"></dd></div>
     </dl>

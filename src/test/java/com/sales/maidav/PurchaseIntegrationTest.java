@@ -154,6 +154,63 @@ class PurchaseIntegrationTest {
                 .andExpect(status().isOk()).andExpect(model().attributeExists("formError"));
     }
 
+    @Test
+    void recalculatesOnConfirmationAndDoesNotReapplyStockOrPricesOnRetry() throws Exception {
+        var request = post("/purchases").with(user(email).roles("ADMIN")).with(csrf())
+                .param("operationKey", UUID.randomUUID().toString()).param("purchaseDate", LocalDate.now().toString())
+                .param("paymentMethod", "CASH").param("items[0].productId", productId.toString())
+                .param("items[0].quantity", "5").param("items[0].unitPrice", "25.00")
+                .param("items[0].costDecision", "UPDATE_COST_AND_PRICES")
+                .param("items[0].catalogPriceSnapshot", "20.00|30.00|40.00|0.00");
+        String location = mvc.perform(request).andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
+        mvc.perform(request).andExpect(redirectedUrl(location));
+        assertThat(stock(productId)).isEqualTo(15);
+        assertThat(jdbc.queryForObject("select cost from products where id=?", BigDecimal.class, productId)).isEqualByComparingTo("25");
+        assertThat(jdbc.queryForObject("select price_retail from products where id=?", BigDecimal.class, productId)).isEqualByComparingTo("50");
+        assertThat(jdbc.queryForObject("select count(*) from product_price_adjustment_items where product_id=?", Long.class, productId)).isEqualTo(1);
+    }
+
+    @Test
+    void savesCheaperPurchaseCostWithoutLoweringTheSalePrice() throws Exception {
+        mvc.perform(post("/purchases").with(user(email).roles("ADMIN")).with(csrf())
+                .param("operationKey", UUID.randomUUID().toString()).param("purchaseDate", LocalDate.now().toString())
+                .param("paymentMethod", "CASH").param("items[0].productId", productId.toString())
+                .param("items[0].quantity", "5").param("items[0].unitPrice", "15")
+                .param("items[0].costDecision", "UPDATE_COST")
+                .param("items[0].catalogPriceSnapshot", "20.00|30.00|40.00|0.00"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(stock(productId)).isEqualTo(15);
+        assertThat(jdbc.queryForObject("select cost from products where id=?", BigDecimal.class, productId)).isEqualByComparingTo("15");
+        assertThat(jdbc.queryForObject("select price_retail from products where id=?", BigDecimal.class, productId)).isEqualByComparingTo("40");
+    }
+
+    @Test
+    void recordsSupplierCreditWithoutCashMovementUntilSettlement() throws Exception {
+        LocalDate today = LocalDate.now();
+        var form = form(productId, 5);
+        form.setPurchaseDate(today.minusDays(1));
+        form.setDeferredKind(com.sales.maidav.model.finance.FinanceDue.Kind.SUPPLIER_CREDIT);
+        form.setDueOn(today.plusDays(6));
+        Purchase purchase = service.create(form, userId);
+        Long dueId = jdbc.queryForObject("select id from finance_dues where purchase_id=?", Long.class, purchase.getId());
+        assertThat(stock(productId)).isEqualTo(15);
+        assertThat(purchase.getPaymentMethod()).isNull();
+        mvc.perform(get("/purchases/" + purchase.getId()).with(user(email).roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("Cuenta corriente")));
+        mvc.perform(get("/finances/dues").with(user(email).roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("Faltan 6 días")));
+        mvc.perform(get("/dashboard").with(user(email).roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("Vencimientos de pagos y cobros")));
+        mvc.perform(post("/finances/dues/" + dueId + "/reschedule").with(user(email).roles("ADMIN")).with(csrf())
+                .param("dueOn", today.plusDays(9).toString())).andExpect(status().is3xxRedirection());
+        assertThat(jdbc.queryForObject("select count(*) from finance_due_revisions where due_id=?", Long.class, dueId)).isEqualTo(1);
+        for (int retry = 0; retry < 2; retry++) {
+            mvc.perform(post("/finances/dues/" + dueId + "/settle").with(user(email).roles("ADMIN")).with(csrf())
+                    .param("method", "BANK")).andExpect(flash().attributeExists("dueSuccess"));
+        }
+        assertThat(jdbc.queryForObject("select settled_on from finance_dues where id=?", LocalDate.class, dueId)).isEqualTo(today);
+    }
+
     private Long product(int stock) {
         return jdbc.queryForObject("""
                 insert into products(provider_id,product_code,description,cost,price_wholesale_net,price_retail_net,

@@ -25,13 +25,19 @@ public class FinanceRepository {
                   and s.sale_date >= :startAt and s.sale_date < :endAt
                 union all
                 select p.paid_at, case when p.reversal then 'CREDIT_REVERSAL' else 'CREDIT_PAYMENT' end,
-                       p.id, p.account_id, 'P-' || p.id, coalesce(p.payment_method, 'UNSPECIFIED'), p.amount
+                       p.id, p.account_id, 'P-' || p.id,
+                       case when d.id is not null then 'CHEQUE' else coalesce(p.payment_method, 'UNSPECIFIED') end, p.amount
                 from credit_payments p join credit_accounts a on a.id = p.account_id join sales s on s.id = a.sale_id
+                left join finance_dues d on d.credit_payment_id = p.id
                 where a.status <> 'VOID' and s.status = 'ACTIVE' and s.payment_type = 'CREDIT'
                   and p.paid_at >= :fromDate and p.paid_at <= :toDate
                 union all
                 select p.purchase_date, 'PURCHASE', p.id, p.id, 'C-' || p.id, p.payment_method, -p.total_amount
-                from purchases p where p.purchase_date >= :fromDate and p.purchase_date <= :toDate
+                from purchases p where p.payment_method is not null and p.purchase_date >= :fromDate and p.purchase_date <= :toDate
+                union all
+                select d.settled_on, 'PURCHASE', p.id, p.id, 'C-' || p.id, d.settlement_method, -d.amount
+                from finance_dues d join purchases p on p.id = d.purchase_id
+                where d.settled_on >= :fromDate and d.settled_on <= :toDate
                 union all
                 select e.expense_date, 'EXPENSE', e.id, e.id, 'G-' || e.id, e.payment_method, -e.amount
                 from expenses e where e.expense_date >= :fromDate and e.expense_date <= :toDate

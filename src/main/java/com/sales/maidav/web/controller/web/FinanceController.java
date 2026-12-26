@@ -30,7 +30,7 @@ public class FinanceController {
         model.addAttribute("to", effectiveTo);
         model.addAttribute("today", LocalDate.now());
         model.addAttribute("allowedDetails", authentication.getAuthorities().stream().map(a -> a.getAuthority()).collect(Collectors.toSet()));
-        model.addAttribute("paymentMethods", Map.of("CASH", "Efectivo", "BANK", "Banco", "TRANSFER", "Transferencia", "DEBIT", "Débito", "UNSPECIFIED", "Sin medio informado"));
+        model.addAttribute("paymentMethods", Map.of("CASH", "Efectivo", "BANK", "Banco", "TRANSFER", "Transferencia", "DEBIT", "Débito", "CHEQUE", "Cheque", "UNSPECIFIED", "Sin medio informado"));
         try {
             model.addAttribute("report", financeService.buildReport(effectiveFrom, effectiveTo, page));
         } catch (InvalidFinancePeriodException ex) {

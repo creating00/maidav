@@ -145,7 +145,10 @@
     </div>
 
     <div class="bg-white p-6 rounded shadow mb-6">
-        <h2 class="text-lg font-semibold mb-3">Registrar pago</h2>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <h2 class="text-lg font-semibold">Registrar pago</h2>
+            <a th:href="@{/collections/accounts/{id}/cheques/new(id=${account.id})}" class="text-sm font-semibold underline">Recibir cheque</a>
+        </div>
         <form id="paymentForm" th:action="@{/accounts/{id}/pay(id=${account.id})}" method="post" class="flex flex-wrap gap-3"
               th:attr="data-recargo=${cashRecargo}">
             <input type="number" step="0.01" name="amount" placeholder="Monto"

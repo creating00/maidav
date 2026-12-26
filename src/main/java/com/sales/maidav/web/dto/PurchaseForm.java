@@ -1,6 +1,8 @@
 package com.sales.maidav.web.dto;
 
 import com.sales.maidav.model.sale.PaymentCollectionMethod;
+import com.sales.maidav.model.product.PurchaseCostDecision;
+import com.sales.maidav.model.finance.FinanceDue.Kind;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -17,6 +19,10 @@ public class PurchaseForm {
     private LocalDate purchaseDate;
     private Long providerId;
     private PaymentCollectionMethod paymentMethod;
+    private Kind deferredKind;
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+    private LocalDate dueOn;
+    private String paymentReference;
     private String notes;
     private String operationKey;
     private List<Item> items = new ArrayList<>();
@@ -27,5 +33,7 @@ public class PurchaseForm {
         private Long productId;
         private Integer quantity;
         private BigDecimal unitPrice;
+        private PurchaseCostDecision costDecision;
+        private String catalogPriceSnapshot;
     }
 }

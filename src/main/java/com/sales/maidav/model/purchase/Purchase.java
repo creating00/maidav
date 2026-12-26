@@ -33,7 +33,7 @@ public class Purchase extends BaseEntity {
     private User registeredBy;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "payment_method", nullable = false, length = 20)
+    @Column(name = "payment_method", length = 20)
     private PaymentCollectionMethod paymentMethod;
 
     @Column(length = 2000)

@@ -6,6 +6,8 @@
 .purchase-heading .purchase-eyebrow { color: var(--accent); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; }
 .purchase-panel { padding: 24px; margin-bottom: 20px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-solid); }
 .purchase-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.purchases .purchase-fields[hidden] { display: none; }
+.purchase-cost-review { grid-column: 1 / -1; }
 .purchases label, .purchase-facts dt { display: block; font-size: 13px; font-weight: 700; margin-bottom: 8px; }
 .purchases label span { color: var(--ink-soft); font-weight: 400; }
 .purchases input:not([type="hidden"]), .purchases select, .purchases textarea { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-inset); color: var(--ink-strong); }

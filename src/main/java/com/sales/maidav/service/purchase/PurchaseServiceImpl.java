@@ -1,16 +1,24 @@
 package com.sales.maidav.service.purchase;
 
 import com.sales.maidav.model.product.Product;
+import com.sales.maidav.model.product.PurchaseCostDecision;
+import com.sales.maidav.model.finance.FinanceDue.Kind;
 import com.sales.maidav.model.purchase.*;
 import com.sales.maidav.repository.product.ProductRepository;
 import com.sales.maidav.repository.product.ProviderRepository;
 import com.sales.maidav.repository.purchase.*;
 import com.sales.maidav.repository.user.UserRepository;
 import com.sales.maidav.web.dto.PurchaseForm;
+import com.sales.maidav.service.product.InvalidProductException;
+import com.sales.maidav.service.product.ProductService;
+import com.sales.maidav.service.finance.FinanceDueService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -29,6 +37,9 @@ public class PurchaseServiceImpl implements PurchaseService {
     private final ProductRepository productRepository;
     private final ProviderRepository providerRepository;
     private final UserRepository userRepository;
+    private final ProductService productService;
+    private final EntityManager entityManager;
+    private final FinanceDueService financeDues;
 
     @Override
     @Transactional
@@ -46,7 +57,7 @@ public class PurchaseServiceImpl implements PurchaseService {
         purchase.setRegisteredBy(userRepository.findById(userId)
                 .orElseThrow(() -> new InvalidPurchaseException("Usuario no encontrado")));
         purchase.setPurchaseDate(form.getPurchaseDate());
-        purchase.setPaymentMethod(form.getPaymentMethod());
+        purchase.setPaymentMethod(form.getDeferredKind() == null ? form.getPaymentMethod() : null);
         purchase.setNotes(form.getNotes() == null ? null : form.getNotes().trim());
         if (form.getProviderId() != null) {
             var provider = providerRepository.findById(form.getProviderId())
@@ -57,6 +68,8 @@ public class PurchaseServiceImpl implements PurchaseService {
 
         BigDecimal total = BigDecimal.ZERO;
         Map<Long, Integer> stockChanges = new TreeMap<>();
+        Map<Long, Product> products = new HashMap<>();
+        Map<Long, List<PurchaseForm.Item>> inputsByProduct = new HashMap<>();
         for (PurchaseForm.Item input : form.getItems()) {
             if (input == null || input.getProductId() == null || input.getQuantity() == null || input.getQuantity() <= 0) {
                 throw new InvalidPurchaseException("Seleccione producto y cantidad entera positiva en cada ítem");
@@ -64,6 +77,8 @@ public class PurchaseServiceImpl implements PurchaseService {
             validateAmount(input.getUnitPrice(), "El precio unitario");
             Product product = productRepository.findById(input.getProductId()).filter(candidate -> candidate.isActive())
                     .orElseThrow(() -> new InvalidPurchaseException("Producto no encontrado"));
+            products.put(product.getId(), product);
+            inputsByProduct.computeIfAbsent(product.getId(), ignored -> new ArrayList<>()).add(input);
             BigDecimal lineTotal = input.getUnitPrice().multiply(BigDecimal.valueOf(input.getQuantity()));
             validateAmount(lineTotal, "El subtotal");
             total = total.add(lineTotal);
@@ -85,14 +100,47 @@ public class PurchaseServiceImpl implements PurchaseService {
         }
         // Match the sale stock lock order to avoid deadlocks across multi-product operations.
         stockChanges.forEach((productId, quantity) -> {
+            applyCostDecision(products.get(productId), inputsByProduct.get(productId));
             if (productRepository.incrementStockForPurchase(productId, quantity) != 1) {
                 throw new InvalidPurchaseException("No se pudo incrementar el stock: producto inexistente o límite excedido");
             }
         });
         purchase.setTotalAmount(total.setScale(2));
         purchaseRepository.save(purchase);
+        if (form.getDeferredKind() != null) {
+            try {
+                financeDues.schedulePurchase(purchase, form.getDeferredKind(), form.getDueOn(),
+                        form.getPaymentReference(), purchase.getRegisteredBy().getEmail());
+            } catch (IllegalArgumentException ex) {
+                throw new InvalidPurchaseException(ex.getMessage());
+            }
+        }
         request.setPurchase(purchase);
         return purchase;
+    }
+
+    private void applyCostDecision(Product product, List<PurchaseForm.Item> inputs) {
+        var updates = inputs.stream().filter(input -> input.getCostDecision() != null
+                && input.getCostDecision() != PurchaseCostDecision.KEEP).toList();
+        if (updates.isEmpty()) return;
+
+        var selected = updates.getFirst();
+        if (inputs.stream().anyMatch(input -> input.getUnitPrice().compareTo(selected.getUnitPrice()) != 0
+                || input.getCostDecision() != selected.getCostDecision())) {
+            throw new InvalidPurchaseException("Usá el mismo costo y decisión en todas las líneas de " + product.getProductCode()
+                    + ", o conservá el costo del catálogo");
+        }
+        entityManager.refresh(product, LockModeType.PESSIMISTIC_WRITE);
+        if (!product.isActive() || !product.getPurchasePriceSnapshot().equals(selected.getCatalogPriceSnapshot())) {
+            throw new InvalidPurchaseException("Cambió el catálogo de " + product.getProductCode() + ". Revisá los datos antes de confirmar");
+        }
+        if (product.getCost().compareTo(selected.getUnitPrice()) == 0) return;
+        try {
+            productService.applyPurchaseCost(product, selected.getUnitPrice(), selected.getCostDecision());
+        } catch (InvalidProductException | AccessDeniedException ex) {
+            throw new InvalidPurchaseException(ex instanceof AccessDeniedException
+                    ? "Se requiere permiso para editar productos" : ex.getMessage());
+        }
     }
 
     @Override
@@ -126,8 +174,11 @@ public class PurchaseServiceImpl implements PurchaseService {
         if (form.getPurchaseDate() == null || form.getPurchaseDate().isAfter(LocalDate.now())) {
             throw new InvalidPurchaseException("Ingrese una fecha de compra válida, hasta hoy");
         }
-        if (form.getPaymentMethod() == null) {
+        if (form.getDeferredKind() == null && form.getPaymentMethod() == null) {
             throw new InvalidPurchaseException("Seleccione la forma de pago");
+        }
+        if (form.getDeferredKind() != null && (form.getDeferredKind() == Kind.RECEIVED_CHEQUE || form.getProviderId() == null)) {
+            throw new InvalidPurchaseException("Seleccioná un proveedor y una condición válida para el pago diferido");
         }
         if (form.getNotes() != null && form.getNotes().length() > 2000) {
             throw new InvalidPurchaseException("Las observaciones admiten hasta 2000 caracteres");

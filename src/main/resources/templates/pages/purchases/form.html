@@ -5,25 +5,42 @@
     <link rel="stylesheet" th:href="@{/css/purchases.css}">
     <header class="purchase-heading">
         <div><p class="purchase-eyebrow">Finanzas / Compras</p><h1>Nueva compra</h1>
-            <p>Registrá la mercadería recibida y el importe pagado.</p></div>
+            <p>Registrá la mercadería recibida y las condiciones de pago.</p></div>
         <a sec:authorize="hasAuthority('PURCHASE_READ')" th:href="@{/purchases}" class="purchase-link">Ver historial</a>
     </header>
     <p th:if="${successMessage}" th:text="${successMessage}" class="purchase-success" role="status"></p>
-    <p class="purchase-notice">Esta compra se registra como recibida y pagada en la fecha indicada. Suma stock; no modifica el costo ni los precios del catálogo. Los importes son finales, sin cálculo adicional de impuestos o flete.</p>
+    <p class="purchase-notice">La compra suma stock. Si cambia el costo unitario, podés revisar el impacto y elegir qué actualizar. Para actualizar el catálogo, compará los importes con el mismo criterio de IVA.</p>
     <form id="purchase-form" th:action="@{/purchases}" method="post" th:object="${purchaseForm}">
         <input type="hidden" th:field="*{operationKey}">
         <p th:if="${formError}" th:text="${formError}" class="purchase-error" role="alert"></p>
         <div class="purchase-panel purchase-fields">
-            <div><label for="purchaseDate">Fecha de compra y pago</label>
+            <div><label for="purchaseDate">Fecha de compra</label>
                 <input type="date" th:field="*{purchaseDate}" th:max="${today}" required></div>
             <div><label for="providerId">Proveedor <span>(opcional)</span></label>
                 <select th:field="*{providerId}"><option value="">Sin proveedor informado</option>
                     <option th:each="provider : ${providers}" th:value="${provider.id}" th:text="${provider.name}"></option>
                 </select></div>
-            <div><label for="paymentMethod">Forma de pago</label>
-                <select th:field="*{paymentMethod}" required><option value="">Seleccionar</option>
-                    <option th:each="method : ${paymentMethods}" th:value="${method.key}" th:text="${method.value}"></option>
+            <div><label for="deferredKind">Condición de pago</label>
+                <select th:field="*{deferredKind}">
+                    <option value="">Pago en la fecha de compra</option>
+                    <option value="ISSUED_CHEQUE">Cheque con vencimiento</option>
+                    <option value="SUPPLIER_CREDIT">Cuenta corriente con proveedor</option>
                 </select></div>
+            <div id="immediate-purchase-payment"><label for="paymentMethod">Forma de pago</label>
+                <select th:field="*{paymentMethod}" required><option value="">Seleccionar</option>
+                    <option value="CASH">Efectivo</option>
+                    <option value="BANK">Débito / Transferencia</option>
+                </select></div>
+            <div class="purchase-fields" id="deferred-purchase-payment" hidden>
+                <div><label for="dueOn">Vencimiento</label><input type="date" th:field="*{dueOn}">
+                    <div id="supplier-credit-shortcuts" hidden>
+                        <button type="button" class="purchase-link" data-credit-days="7">A 7 días</button>
+                        <button type="button" class="purchase-link" data-credit-days="10">A 10 días</button>
+                    </div>
+                </div>
+                <div><label for="paymentReference">Referencia (opcional)</label>
+                    <input type="text" th:field="*{paymentReference}" maxlength="100"></div>
+            </div>
         </div>
         <section class="purchase-panel sale-products-section" aria-labelledby="items-title">
             <div class="purchase-heading"><div><h2 id="items-title">Mercadería recibida</h2>
@@ -39,6 +56,7 @@
                                     th:data-barcode="${product.barcode}" th:data-product-code="${product.productCode}"
                                     th:data-description="${product.description}" th:data-image="${product.imagePath}"
                                     th:data-stock="${product.stockAvailable}" th:data-cost="${product.cost}"
+                                    th:data-price-snapshot="${product.purchasePriceSnapshot}"
                                     th:text="${product.productCode + ' · ' + product.description}"></option>
                         </select>
                         <div th:replace="~{fragments/product-picker :: combobox}"></div></div>
@@ -50,6 +68,20 @@
                                type="number" min="0.01" max="9999999999.99" step="0.01" required data-field="unitPrice" inputmode="decimal"></div>
                     <div class="purchase-subtotal"><span>Subtotal</span><output data-subtotal>$ 0,00</output></div>
                     <button type="button" class="purchase-remove" data-remove aria-label="Quitar producto">Quitar</button>
+                    <div class="purchase-notice purchase-cost-review" data-cost-review hidden>
+                        <p data-cost-change></p>
+                        <p data-price-change></p>
+                        <div sec:authorize="hasAuthority('PRODUCT_UPDATE')">
+                            <label>Decisión sobre costo y precios</label>
+                            <select data-field="costDecision" disabled>
+                                <option value="">Elegir una opción</option>
+                                <option value="KEEP">Mantener costo y precios</option>
+                                <option value="UPDATE_COST">Actualizar costo y mantener precios</option>
+                                <option value="UPDATE_COST_AND_PRICES">Actualizar costo y recalcular precios</option>
+                            </select>
+                        </div>
+                        <input type="hidden" data-field="catalogPriceSnapshot">
+                    </div>
                 </div>
             </div>
             <p th:if="${#lists.isEmpty(products)}" class="purchase-notice">No hay productos disponibles. Cargalos en el catálogo antes de registrar una compra.</p>
@@ -57,7 +89,7 @@
         <div class="purchase-panel"><label for="notes">Observaciones <span>(opcional)</span></label>
             <textarea th:field="*{notes}" rows="3" maxlength="2000" placeholder="Referencia del comprobante o detalle de la compra"></textarea></div>
         <footer class="purchase-panel purchase-total">
-            <div><span>Total pagado</span><output id="purchase-total" aria-live="polite">$ 0,00</output></div>
+            <div><span>Total de compra</span><output id="purchase-total" aria-live="polite">$ 0,00</output></div>
             <div><p>Al registrar se confirma el ingreso de stock. Revisá los datos antes de continuar.</p>
                 <button type="submit" class="purchase-button" th:disabled="${#lists.isEmpty(products)}">Registrar compra y sumar stock</button></div>
         </footer>

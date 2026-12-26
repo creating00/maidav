@@ -11,6 +11,11 @@ public class Product extends BaseEntity {
 
     public static final int DELETION_REASON_MAX_LENGTH = 500;
 
+    public String getPurchasePriceSnapshot() {
+        return String.join("|", cost.toPlainString(), priceWholesaleNet.toPlainString(),
+                priceRetailNet.toPlainString(), vatRate.toPlainString());
+    }
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "provider_id", nullable = false)
     private Provider provider;

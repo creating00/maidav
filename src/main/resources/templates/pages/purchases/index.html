@@ -30,7 +30,7 @@
             <tbody><tr th:each="purchase : ${purchases.content}">
                 <td th:text="${'C-' + purchase.id}"></td><td th:text="${#temporals.format(purchase.purchaseDate, 'dd/MM/yyyy')}"></td>
                 <td th:text="${purchase.providerName ?: 'Sin proveedor informado'}"></td>
-                <td th:text="${paymentMethods[purchase.paymentMethod]}"></td>
+                <td th:text="${purchase.paymentMethod == null ? 'Pago diferido' : paymentMethods[purchase.paymentMethod]}"></td>
                 <td class="purchase-number" th:text="${'$ ' + #numbers.formatDecimal(purchase.totalAmount, 1, 'POINT', 2, 'COMMA')}"></td>
                 <td><a class="purchase-link" th:href="@{/purchases/{id}(id=${purchase.id})}" th:aria-label="${'Ver compra C-' + purchase.id}">Ver compra</a></td>
             </tr></tbody>

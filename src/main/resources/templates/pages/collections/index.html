@@ -7,6 +7,7 @@
     <div class="collections-page"
          th:attr="data-lookup-url=@{/collections/lookup},
                   data-register-url=@{/collections/register},
+                  data-cheque-base-url=@{/collections/accounts},
                   data-csrf-header=${_csrf.headerName},
                   data-csrf-token=${_csrf.token}">
 
@@ -335,6 +336,13 @@
                         <div class="detalle-link">${chargeModeLabel} vigente: $${money(data.chargeAmount)}</div>
                         ${data.detailUrl ? `<a class="detalle-link" href="${data.detailUrl}">Ver detalle de la cuenta</a>` : ''}
                     `;
+                    if (card.dataset.accountId && Number(data.balance) > 0) {
+                        const cheque = document.createElement('a');
+                        cheque.className = 'detalle-link';
+                        cheque.href = root.dataset.chequeBaseUrl + '/' + encodeURIComponent(card.dataset.accountId) + '/cheques/new';
+                        cheque.textContent = 'Recibir cheque';
+                        card.querySelector('.detalle').append(cheque);
+                    }
                 } catch (error) {
                     clearCardDetails(card);
                     card.querySelector('.error').textContent = 'No se pudo consultar el credito';

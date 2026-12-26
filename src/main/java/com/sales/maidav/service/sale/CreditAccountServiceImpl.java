@@ -10,6 +10,8 @@ import com.sales.maidav.repository.sale.CreditPaymentAllocationRepository;
 import com.sales.maidav.repository.sale.SaleItemRepository;
 import com.sales.maidav.repository.user.UserRepository;
 import com.sales.maidav.service.settings.CompanySettingsService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -55,6 +57,7 @@ public class CreditAccountServiceImpl implements CreditAccountService {
     private final SaleItemRepository saleItemRepository;
     private final CompanySettingsService companySettingsService;
     private final UserRepository userRepository;
+    private final EntityManager entityManager;
 
     @Override
     public List<CreditAccount> findAll() {
@@ -118,6 +121,7 @@ public class CreditAccountServiceImpl implements CreditAccountService {
             throw new InvalidSaleException("El pago debe ser mayor a cero");
         }
         CreditAccount account = findById(accountId);
+        entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE);
         if (account.getStatus() == AccountStatus.VOID) {
             throw new InvalidSaleException("La cuenta esta anulada");
         }

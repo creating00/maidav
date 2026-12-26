@@ -3,7 +3,8 @@
 <section th:fragment="content" class="purchases finances">
     <link rel="stylesheet" th:href="@{/css/purchases.css}"><link rel="stylesheet" th:href="@{/css/finances.css}">
     <header class="purchase-heading"><div><p class="purchase-eyebrow">Finanzas / Resumen</p><h1>Cobros y pagos</h1>
-        <p>Movimientos registrados en Maidav durante el período seleccionado.</p></div></header>
+        <p>Movimientos registrados en Maidav durante el período seleccionado.</p></div>
+        <a th:href="@{/finances/dues}" class="purchase-link">Ver vencimientos</a></header>
     <form th:action="@{/finances}" method="get" class="purchase-panel finance-filters">
         <div><label for="from">Desde</label><input id="from" name="from" type="date" th:value="${from}" th:max="${today}" required></div>
         <div><label for="to">Hasta</label><input id="to" name="to" type="date" th:value="${to}" th:max="${today}" required></div>

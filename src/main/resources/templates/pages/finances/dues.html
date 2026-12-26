@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{layout/main :: layout(~{::content}, 'Vencimientos')}">
+<section th:fragment="content" class="purchases">
+    <link rel="stylesheet" th:href="@{/css/purchases.css}">
+    <header class="purchase-heading"><div><h1>Vencimientos</h1><p>Pagos y cobros pendientes</p></div>
+        <a th:href="@{/finances}" class="purchase-link">Ver cobros y pagos</a></header>
+    <p th:if="${dueError}" th:text="${dueError}" class="purchase-error" role="alert"></p>
+    <p th:if="${dueSuccess}" th:text="${dueSuccess}" class="purchase-success" role="status"></p>
+    <div th:if="${dues.empty}" class="purchase-panel">No hay vencimientos en esta página.</div>
+    <article th:each="due : ${dues.content}" class="purchase-panel">
+        <div class="purchase-heading">
+            <div><p class="purchase-eyebrow" th:text="${(due.purchaseId == null ? 'A cobrar · ' : 'A pagar · ') + due.kind.label}"></p>
+                <h2 th:text="${due.counterparty}"></h2>
+                <p th:text="${#temporals.format(due.dueOn, 'dd/MM/yyyy') + ' · ' + due.daysLabel(today)}"></p>
+                <p th:if="${!#strings.isEmpty(due.reference)}" th:text="${due.reference}"></p>
+            </div>
+            <strong th:text="${'$ ' + #numbers.formatDecimal(due.amount,1,'POINT',2,'COMMA')}"></strong>
+        </div>
+        <a sec:authorize="hasAuthority('PURCHASE_READ')" th:if="${due.purchaseId != null}"
+           th:href="@{/purchases/{id}(id=${due.purchaseId})}" class="purchase-link">Ver compra</a>
+        <a sec:authorize="hasAuthority('ARREARS_READ')" th:if="${due.accountId != null}"
+           th:href="@{/accounts/{id}(id=${due.accountId})}" class="purchase-link">Ver cuenta del cliente</a>
+        <div sec:authorize="hasAuthority('FINANCE_DUE_UPDATE')" class="purchase-fields">
+            <form th:action="@{/finances/dues/{id}/reschedule(id=${due.id})}" method="post">
+                <label th:for="${'due-' + due.id}">Nueva fecha de vencimiento</label>
+                <input type="date" th:id="${'due-' + due.id}" name="dueOn" th:value="${due.dueOn}" th:min="${due.registeredOn}" required>
+                <button type="submit" class="purchase-button purchase-button-secondary">Guardar fecha</button>
+            </form>
+            <form th:action="@{/finances/dues/{id}/settle(id=${due.id})}" method="post">
+                <div th:if="${due.kind.name() == 'SUPPLIER_CREDIT'}">
+                    <label th:for="${'method-' + due.id}">Forma de pago</label>
+                    <select name="method" th:id="${'method-' + due.id}" required>
+                        <option value="">Seleccionar</option><option value="CASH">Efectivo</option>
+                        <option value="BANK">Débito / Transferencia</option>
+                    </select>
+                </div>
+                <button type="submit" class="purchase-button"
+                        th:text="${due.accountId == null ? 'Registrar pago' : 'Acreditar cheque'}"></button>
+            </form>
+            <form th:if="${due.accountId != null}" th:action="@{/finances/dues/{id}/reject(id=${due.id})}" method="post">
+                <button type="submit" class="purchase-button purchase-button-secondary">Marcar rechazado</button>
+            </form>
+        </div>
+    </article>
+    <nav class="purchase-heading" aria-label="Páginas de vencimientos" th:if="${dues.hasPrevious() or dues.hasNext()}">
+        <a th:if="${dues.hasPrevious()}" th:href="@{/finances/dues(page=${dues.number - 1})}">Anterior</a>
+        <a th:if="${dues.hasNext()}" th:href="@{/finances/dues(page=${dues.number + 1})}">Siguiente</a>
+    </nav>
+</section>
+</html>

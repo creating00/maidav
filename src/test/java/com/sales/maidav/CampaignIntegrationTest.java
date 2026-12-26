@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.math.BigDecimal;
 import java.nio.file.*;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.*;
@@ -410,8 +411,16 @@ class CampaignIntegrationTest {
         var request = post("/sales").with(user(email).roles("ADMIN")).with(csrf()).param("clientId",clientId.toString()).param("campaignItemId",offer.getItemId().toString())
                 .param("campaignPlanId",plan.id().toString()).param("idempotencyKey",key).param("productIds",productId.toString()).param("quantities","1").param("unitPrices",price)
                 .param("saleDate",LocalDate.now().toString()).param("paymentType",plan.isFinanced() ? "CREDIT" : "CASH");
-        if (plan.isFinanced()) request.param("paymentFrequency",plan.frequency().name()).param("weeksCount",String.valueOf(plan.count())).param("firstDueDate",LocalDate.now().plusDays(1).toString());
-        else request.param("paymentCollectionMethod",method);
+        if (plan.isFinanced()) {
+            LocalDate firstDue = LocalDate.now().plusDays(1);
+            if (plan.frequency() == PaymentFrequency.DAILY && firstDue.getDayOfWeek() == DayOfWeek.SUNDAY) {
+                firstDue = firstDue.plusDays(1);
+            }
+            request.param("paymentFrequency", plan.frequency().name()).param("weeksCount", String.valueOf(plan.count()))
+                    .param("firstDueDate", firstDue.toString());
+        } else {
+            request.param("paymentCollectionMethod", method);
+        }
         return request;
     }
 

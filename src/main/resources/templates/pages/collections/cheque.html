@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: layout(~{::content}, 'Recibir cheque')}">
+<section th:fragment="content" class="purchases">
+    <link rel="stylesheet" th:href="@{/css/purchases.css}">
+    <header class="purchase-heading">
+        <div><h1>Recibir cheque</h1>
+            <p th:text="${account.client.firstName + ' ' + account.client.lastName}"></p></div>
+        <a th:href="@{/collections}" class="purchase-link">Volver a Cobros</a>
+    </header>
+    <p class="purchase-success" role="status" th:if="${dueSuccess}" th:text="${dueSuccess}"></p>
+    <p class="purchase-error" role="alert" th:if="${dueError}" th:text="${dueError}"></p>
+    <p class="purchase-notice">El cheque queda pendiente hasta su acreditación. Desde Vencimientos se puede acreditar o marcar como rechazado.</p>
+    <form th:action="@{/collections/accounts/{id}/cheques(id=${account.id})}" method="post" class="purchase-panel purchase-fields">
+        <input type="hidden" name="operationToken" th:value="${operationToken}">
+        <div><label for="amount">Importe</label>
+            <input id="amount" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" th:max="${account.balance}" th:value="${amount}" required></div>
+        <div><label for="dueOn">Vencimiento</label>
+            <input id="dueOn" name="dueOn" type="date" th:min="${today}" th:value="${dueOn}" required></div>
+        <div><label for="reference">Número o referencia (opcional)</label>
+            <input id="reference" name="reference" type="text" maxlength="100" th:value="${reference}"></div>
+        <button type="submit" class="purchase-button" th:disabled="${account.balance.signum() <= 0}">Registrar cheque recibido</button>
+    </form>
+</section>
+</html>

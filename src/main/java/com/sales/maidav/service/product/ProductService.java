@@ -1,6 +1,7 @@
 package com.sales.maidav.service.product;
 
 import com.sales.maidav.model.product.Product;
+import com.sales.maidav.model.product.PurchaseCostDecision;
 import com.sales.maidav.model.product.ProductPriceAdjustment;
 import com.sales.maidav.model.product.PriceAdjustmentScope;
 import com.sales.maidav.model.product.PriceAdjustmentType;
@@ -16,6 +17,7 @@ public interface ProductService {
     Product findById(Long id);
     Product create(Product product);
     Product update(Long id, Product product);
+    void applyPurchaseCost(Product product, BigDecimal newCost, PurchaseCostDecision decision);
     void delete(Long id, String reason);
     long count();
     long countLowStock();

@@ -1,6 +1,7 @@
 package com.sales.maidav.web.controller.web;
 
 import com.sales.maidav.model.sale.PaymentCollectionMethod;
+import com.sales.maidav.service.finance.FinanceDueService;
 import com.sales.maidav.service.product.ProductService;
 import com.sales.maidav.service.product.ProviderService;
 import com.sales.maidav.service.purchase.InvalidPurchaseException;
@@ -30,11 +31,14 @@ public class PurchaseController {
     private final ProductService productService;
     private final ProviderService providerService;
     private final UserService userService;
+    private final FinanceDueService financeDues;
 
     @InitBinder("purchaseForm")
     void configureBinding(WebDataBinder binder) {
         binder.setAllowedFields("purchaseDate", "providerId", "paymentMethod", "notes", "operationKey",
-                "items[*].productId", "items[*].quantity", "items[*].unitPrice");
+                "deferredKind", "dueOn", "paymentReference",
+                "items[*].productId", "items[*].quantity", "items[*].unitPrice",
+                "items[*].costDecision", "items[*].catalogPriceSnapshot");
         binder.setAutoGrowCollectionLimit(100);
     }
 
@@ -106,6 +110,7 @@ public class PurchaseController {
     @PreAuthorize("hasAuthority('PURCHASE_READ')")
     public String detail(@PathVariable Long id, Model model) {
         model.addAttribute("purchase", purchaseService.findById(id));
+        financeDues.forPurchase(id).ifPresent(due -> model.addAttribute("paymentDue", due));
         model.addAttribute("paymentMethods", paymentMethods());
         return "pages/purchases/detail";
     }
@@ -120,7 +125,7 @@ public class PurchaseController {
     private java.util.Map<PaymentCollectionMethod, String> paymentMethods() {
         var methods = new java.util.LinkedHashMap<PaymentCollectionMethod, String>();
         methods.put(PaymentCollectionMethod.CASH, "Efectivo");
-        methods.put(PaymentCollectionMethod.BANK, "Banco");
+        methods.put(PaymentCollectionMethod.BANK, "Débito / Transferencia");
         methods.put(PaymentCollectionMethod.TRANSFER, "Transferencia");
         methods.put(PaymentCollectionMethod.DEBIT, "Débito");
         return methods;

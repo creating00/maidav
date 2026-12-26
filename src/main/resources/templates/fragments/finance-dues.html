@@ -1,0 +1,19 @@
+<section th:fragment="highlights" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+         th:if="${upcomingDues != null and !upcomingDues.isEmpty()}" class="purchases campaigns campaign-home">
+    <link rel="stylesheet" th:href="@{/css/purchases.css}">
+    <link rel="stylesheet" th:href="@{/css/campaigns.css}">
+    <div class="purchase-heading"><h2>Vencimientos de pagos y cobros</h2>
+        <a th:href="@{/finances/dues}" class="purchase-link">Ver vencimientos</a></div>
+    <div class="campaign-highlights">
+        <article th:each="due : ${upcomingDues}" class="purchase-panel">
+            <p class="purchase-eyebrow" th:text="${(due.purchaseId == null ? 'A cobrar · ' : 'A pagar · ') + due.kind.label}"></p>
+            <h3 th:text="${due.counterparty}"></h3>
+            <strong class="campaign-highlight-price" th:text="${'$ ' + #numbers.formatDecimal(due.amount,1,'POINT',2,'COMMA')}"></strong>
+            <p th:text="${#temporals.format(due.dueOn, 'dd/MM/yyyy') + ' · ' + due.daysLabel(dueToday)}"></p>
+            <a sec:authorize="hasAuthority('PURCHASE_READ')" th:if="${due.purchaseId != null}"
+               th:href="@{/purchases/{id}(id=${due.purchaseId})}" class="purchase-link">Ver compra</a>
+            <a sec:authorize="hasAuthority('ARREARS_READ')" th:if="${due.accountId != null}"
+               th:href="@{/accounts/{id}(id=${due.accountId})}" class="purchase-link">Ver cuenta</a>
+        </article>
+    </div>
+</section>

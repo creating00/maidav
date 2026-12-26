@@ -52,6 +52,9 @@ import static org.mockito.Mockito.when;
 class CreditAccountServiceImplTest {
 
     @Mock
+    private jakarta.persistence.EntityManager entityManager;
+
+    @Mock
     private CreditAccountRepository creditAccountRepository;
 
     @Mock
