@@ -1,36 +1,43 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org"
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
       th:replace="layout/main :: layout(~{::content}, 'Productos')">
 
-<section th:fragment="content">
+<section th:fragment="content" class="products-page">
+    <link rel="stylesheet" th:href="@{/css/products.css}">
 
     <div class="app-page-toolbar">
         <div class="app-page-toolbar__copy">
             <h1 class="text-2xl font-bold">Productos</h1>
-            <p>Catalogo, stock y financiacion listos para consulta rapida desde mostrador o celular.</p>
+            <p>Catálogo, stock y financiación listos para consulta rápida desde mostrador o celular.</p>
         </div>
 
         <div class="app-page-toolbar__actions">
-            <div sec:authorize="hasAuthority('PRODUCT_READ')" class="flex flex-wrap gap-2">
-                <a th:href="@{/products/images/export}" title="Descargar las imágenes vigentes de todo el catálogo, incluidos los productos sin stock" class="rounded border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50">Exportar imágenes ZIP</a>
-                <a th:href="@{/products/price-list/export(type='WHOLESALE',format='PDF')}" class="rounded bg-slate-700 px-3 py-2 text-sm text-white hover:bg-slate-800">Mayorista PDF</a>
-                <a th:href="@{/products/price-list/export(type='WHOLESALE',format='EXCEL')}" class="rounded border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50">Mayorista Excel</a>
-                <a th:href="@{/products/price-list/export(type='RETAIL',format='PDF')}" class="rounded bg-slate-700 px-3 py-2 text-sm text-white hover:bg-slate-800">Minorista PDF</a>
-                <a th:href="@{/products/price-list/export(type='RETAIL',format='EXCEL')}" class="rounded border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50">Minorista Excel</a>
-                <a th:href="@{/products/price-list/export(type='FINANCING',format='PDF')}" class="rounded bg-emerald-700 px-3 py-2 text-sm text-white hover:bg-emerald-800">Financiados PDF</a>
-                <a th:href="@{/products/price-list/export(type='FINANCING',format='EXCEL')}" class="rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 hover:bg-emerald-100">Financiados Excel</a>
+            <div class="products-toolbar-more">
+                <button type="button" class="products-mobile-toggle products-control"
+                        aria-controls="products-tools" aria-expanded="false">Más acciones</button>
+                <div id="products-tools" class="products-toolbar-tools">
+                    <div sec:authorize="hasAuthority('PRODUCT_READ')" class="products-exports flex flex-wrap gap-2">
+                        <a th:href="@{/products/images/export}" title="Descargar las imágenes vigentes de todo el catálogo, incluidos los productos sin stock" class="rounded border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50">Exportar imágenes ZIP</a>
+                        <a th:href="@{/products/price-list/export(type='WHOLESALE',format='PDF')}" class="rounded bg-slate-700 px-3 py-2 text-sm text-white hover:bg-slate-800">Mayorista PDF</a>
+                        <a th:href="@{/products/price-list/export(type='WHOLESALE',format='EXCEL')}" class="rounded border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50">Mayorista Excel</a>
+                        <a th:href="@{/products/price-list/export(type='RETAIL',format='PDF')}" class="rounded bg-slate-700 px-3 py-2 text-sm text-white hover:bg-slate-800">Minorista PDF</a>
+                        <a th:href="@{/products/price-list/export(type='RETAIL',format='EXCEL')}" class="rounded border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50">Minorista Excel</a>
+                        <a th:href="@{/products/price-list/export(type='FINANCING',format='PDF')}" class="rounded bg-emerald-700 px-3 py-2 text-sm text-white hover:bg-emerald-800">Financiados PDF</a>
+                        <a th:href="@{/products/price-list/export(type='FINANCING',format='EXCEL')}" class="rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 hover:bg-emerald-100">Financiados Excel</a>
+                    </div>
+                    <button sec:authorize="hasAuthority('PRODUCT_UPDATE')"
+                            type="button"
+                            id="open-adjustments-history"
+                            class="bg-slate-700 text-white px-4 py-2 rounded hover:bg-slate-800">
+                        Ver historial de ajustes
+                    </button>
+                </div>
             </div>
-            <button sec:authorize="hasAuthority('PRODUCT_UPDATE')"
-                    type="button"
-                    id="open-adjustments-history"
-                    class="bg-slate-700 text-white px-4 py-2 rounded hover:bg-slate-800">
-                Ver historial de ajustes
-            </button>
             <a sec:authorize="hasAuthority('PRODUCT_CREATE')"
                th:href="@{/products/new}"
-               class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-                + Nuevo Producto
+               class="products-new bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
+                Nuevo producto
             </a>
         </div>
     </div>
@@ -58,24 +65,26 @@
            class="rounded border border-slate-300 px-3 py-2 aria-[current=page]:bg-slate-800 aria-[current=page]:text-white">Precios pendientes</a>
     </nav>
 
-    <form th:if="${monthlyFilter == null}" method="get" th:action="@{/products}" class="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(180px,1fr)_minmax(220px,1fr)_auto_auto] lg:items-end">
-            <div>
-                <label class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Buscar</label>
-                <input type="text" name="q" th:value="${q}" placeholder="Codigo, barra, descripcion o proveedor"
+    <form th:if="${monthlyFilter == null}" method="get" th:action="@{/products}" class="products-search mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <input th:if="${lowStockOnly}" type="hidden" name="lowStock" value="true">
+        <div class="products-search-bar">
+            <div class="products-search-field">
+                <label for="products-query">Buscar productos</label>
+                <input id="products-query" type="search" name="q" th:value="${q}" placeholder="Nombre, código o proveedor"
                        class="w-full rounded border px-4 py-2"/>
-                <label class="mt-2 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 shadow-sm">
-                    <input type="checkbox"
-                           name="includeOutOfStock"
-                           value="true"
-                           th:checked="${includeOutOfStock}"
-                           class="h-4 w-4 rounded border-slate-300 text-slate-700 focus:ring-slate-400" />
-                    <span>Mostrar sin stock</span>
-                </label>
             </div>
+            <button type="submit" class="products-control products-control--primary">Buscar</button>
+            <button type="button" id="scanProductLookupBtn" class="products-control">Escanear</button>
+        </div>
+        <button type="button" class="products-mobile-toggle products-control products-filter-toggle"
+                aria-controls="products-filters" aria-expanded="false">
+            Filtros<span th:if="${providerId != null or !#strings.isEmpty(updateAgeFilter) or includeOutOfStock or lowStockOnly == true}"
+                         class="products-filter-status">Activos</span>
+        </button>
+        <div id="products-filters" class="products-filter-fields">
             <div>
-                <label class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Proveedor</label>
-                <select name="providerId" class="w-full rounded border px-4 py-2">
+                <label for="products-provider">Proveedor</label>
+                <select id="products-provider" name="providerId" class="w-full rounded border px-4 py-2">
                     <option value="">Todos los proveedores</option>
                     <option th:each="provider : ${providers}"
                             th:value="${provider.id}"
@@ -85,17 +94,21 @@
                 </select>
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Ultima actualizacion</label>
-                <select name="updateAgeFilter" class="w-full rounded border px-4 py-2">
+                <label for="products-update-age">Última actualización</label>
+                <select id="products-update-age" name="updateAgeFilter" class="w-full rounded border px-4 py-2">
                     <option value="" th:selected="${updateAgeFilter == null or updateAgeFilter == ''}">Todas</option>
-                    <option value="RECENT_15" th:selected="${updateAgeFilter == 'RECENT_15'}">Actualizados en 15 dias</option>
-                    <option value="RECENT_30" th:selected="${updateAgeFilter == 'RECENT_30'}">Actualizados en 30 dias</option>
-                    <option value="STALE_30" th:selected="${updateAgeFilter == 'STALE_30'}">No actualizados en 30 dias</option>
-                    <option value="STALE_60" th:selected="${updateAgeFilter == 'STALE_60'}">No actualizados en 60 dias</option>
+                    <option value="RECENT_15" th:selected="${updateAgeFilter == 'RECENT_15'}">Actualizados en 15 días</option>
+                    <option value="RECENT_30" th:selected="${updateAgeFilter == 'RECENT_30'}">Actualizados en 30 días</option>
+                    <option value="STALE_30" th:selected="${updateAgeFilter == 'STALE_30'}">No actualizados en 30 días</option>
+                    <option value="STALE_60" th:selected="${updateAgeFilter == 'STALE_60'}">No actualizados en 60 días</option>
                 </select>
             </div>
-            <button class="rounded border border-gray-300 px-4 py-2 hover:bg-gray-100">Buscar</button>
-            <a th:href="@{/products}" class="rounded border border-slate-200 px-4 py-2 text-center text-slate-600 hover:bg-slate-50">Limpiar</a>
+            <label class="products-stock-filter">
+                <input type="checkbox" name="includeOutOfStock" value="true" th:checked="${includeOutOfStock}">
+                <span>Solo sin stock</span>
+            </label>
+            <button type="submit" class="products-filter-submit products-control products-control--primary">Aplicar filtros</button>
+            <a th:href="@{/products}" class="products-control">Limpiar</a>
         </div>
     </form>
 
@@ -109,6 +122,7 @@
                 </p>
             </div>
             <p class="text-sm font-semibold text-slate-800" th:text="|Productos pendientes: ${productPage.totalElements}|"></p>
+            <button type="button" id="scanProductLookupBtn" class="products-control">Escanear</button>
         </div>
         <form method="get" th:action="@{/products/pending-prices}" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_auto] xl:items-end">
             <label class="block text-sm font-medium text-slate-700">
@@ -169,22 +183,7 @@
         </div>
     </section>
 
-    <div class="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-4">
-        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div>
-                <h2 class="text-base font-semibold text-sky-950">Escanear producto</h2>
-                <p class="text-sm text-sky-800">
-                    Desde el celular podï¿½s escanear el codigo de barras para ubicar el producto y ver stock, precio y financiacion.
-                </p>
-            </div>
-            <button type="button"
-                    id="scanProductLookupBtn"
-                    class="rounded-lg bg-sky-700 px-4 py-2 text-white hover:bg-sky-800">
-                Abrir camara
-            </button>
-        </div>
-        <div id="scanLookupResult" class="mt-3 hidden rounded-lg border border-sky-200 bg-white px-4 py-3 text-sm text-slate-700"></div>
-    </div>
+    <div id="scanLookupResult" role="status" class="hidden rounded-lg border border-sky-200 bg-white px-4 py-3 text-sm text-slate-700"></div>
 
     <div id="scanProductCardModal"
          class="fixed inset-0 z-[60] hidden bg-slate-950/82 px-2 py-2 backdrop-blur-[2px] sm:px-4 sm:py-4">
@@ -339,8 +338,10 @@
         </div>
     </div>
 
-    <form th:if="${monthlyFilter == null}" sec:authorize="hasAuthority('PRODUCT_UPDATE')"
-          method="post"
+    <div th:if="${monthlyFilter == null}" sec:authorize="hasAuthority('PRODUCT_UPDATE')" class="products-price-adjustment">
+        <button type="button" class="products-mobile-toggle products-control"
+                aria-controls="products-price-adjustment-form" aria-expanded="false">Ajustar precios</button>
+    <form id="products-price-adjustment-form" method="post"
           th:action="@{/products/bulk-increase}"
           class="mb-4 rounded border border-blue-200 bg-blue-50 p-4 flex flex-wrap gap-3 items-end">
         <div>
@@ -380,6 +381,7 @@
             El sistema aplica aumento o descuento en bloque y guarda historial para poder deshacer con precision.
         </p>
     </form>
+    </div>
 
     <div sec:authorize="hasAuthority('PRODUCT_UPDATE')"
          id="adjustments-history-backdrop"
@@ -488,10 +490,10 @@
                   data-monthly-long-min-cost=${calculatorConfig.monthlyLongMinCost}"
          class="hidden"></div>
 
-    <div class="bg-white rounded shadow overflow-hidden">
-        <div class="max-h-[38rem] overflow-auto">
-        <table class="min-w-full text-sm">
-            <thead class="bg-gray-100 text-left">
+    <div class="products-list bg-white rounded shadow overflow-hidden">
+        <div class="products-list-scroll max-h-[38rem] overflow-auto">
+        <table class="products-table min-w-full text-sm" role="table" aria-label="Productos">
+            <thead class="products-table-head bg-gray-100 text-left">
             <tr>
                 <th class="px-4 py-3">Imagen</th>
                 <th class="px-4 py-3">Descripcion</th>
@@ -506,9 +508,9 @@
                 <th class="px-4 py-3 text-right">Acciones</th>
             </tr>
             </thead>
-            <tbody>
+            <tbody class="products-table-body" role="rowgroup">
             <th:block th:each="product : ${products}">
-                <tr class="border-t hover:bg-gray-50 product-row"
+                <tr class="border-t hover:bg-gray-50 product-row" role="row" tabindex="-1"
                     th:attr="data-product-id=${product.id},
                              data-barcode=${product.barcode},
                              data-product-code=${product.productCode},
@@ -518,81 +520,109 @@
                               data-cost=${product.cost},
                               data-base=${product.cost * (100 + product.vatRate) / 100}"
                     th:classappend="${focusProductId != null and product.id == focusProductId} ? ' bg-amber-50' : ''">
-                    <td class="px-4 py-3 align-top">
+                    <td class="product-cell-photo px-4 py-3 align-top" role="cell"
+                        th:with="hasImage=${product.imagePath != null and !product.imagePath.isBlank()}">
                         <button type="button"
-                                th:if="${product.imagePath}"
+                                th:if="${hasImage}"
                                 class="product-image-trigger group flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-2 shadow-sm transition hover:border-slate-300 hover:bg-white hover:shadow-md focus:outline-none focus:ring-2 focus:ring-slate-300 focus:ring-offset-2 sm:h-24 sm:w-24 sm:p-3"
                                 th:attr="data-image=${product.imagePath},data-description=${product.description},aria-label=${'Ampliar imagen de ' + product.description}">
                             <img th:src="${product.imagePath}"
                                  th:alt="${product.description}"
-                                 onerror="this.closest('button').classList.add('hidden'); this.closest('td').querySelector('.product-image-missing')?.classList.remove('hidden');"
+                                 loading="lazy" decoding="async"
                                  class="h-full w-full object-contain transition duration-200 group-hover:scale-[1.03]"/>
                         </button>
                         <span class="product-image-missing inline-flex h-20 w-20 items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-3 text-center text-xs font-medium text-slate-500 sm:h-24 sm:w-24"
-                              th:classappend="${product.imagePath != null} ? ' hidden' : ''">Sin imagen</span>
+                              th:attr="hidden=${hasImage ? 'hidden' : null}">Sin imagen</span>
                     </td>
-                    <td class="px-4 py-3 align-top">
+                    <td class="product-cell-name px-4 py-3 align-top" role="cell">
                         <div class="max-w-sm">
                             <p class="font-semibold text-slate-900" th:text="${product.description}"></p>
                         </div>
                     </td>
-                    <td class="px-4 py-3 align-top" th:text="${product.provider != null ? product.provider.name : '-'}"></td>
-                    <td class="px-4 py-3 align-top" th:text="${product.productCode}"></td>
-                    <td class="px-4 py-3 align-top" th:text="${product.barcode != null and !product.barcode.isBlank() ? product.barcode : '-'}"></td>
-                    <td class="px-4 py-3 align-top text-xs text-slate-700"
-                        th:text="${product.updatedAt != null ? #temporals.format(product.updatedAt, 'dd/MM/yyyy HH:mm') : (product.createdAt != null ? #temporals.format(product.createdAt, 'dd/MM/yyyy HH:mm') : '-')}"></td>
-                    <td class="px-4 py-3 align-top">
+                    <td class="product-cell-provider px-4 py-3 align-top" role="cell">
+                        <span class="products-mobile-label sr-only">Proveedor</span>
+                        <span th:text="${product.provider != null ? product.provider.name : '-'}"></span>
+                    </td>
+                    <td class="product-cell-code px-4 py-3 align-top" role="cell">
+                        <span class="products-mobile-label sr-only">Código</span>
+                        <span th:text="${product.productCode}"></span>
+                    </td>
+                    <td class="product-extra-cell px-4 py-3 align-top" role="cell" th:id="${'product-barcode-' + product.id}">
+                        <span class="products-mobile-label">Código de barras</span>
+                        <span th:text="${product.barcode != null and !product.barcode.isBlank() ? product.barcode : '-'}"></span>
+                    </td>
+                    <td class="product-extra-cell px-4 py-3 align-top text-xs text-slate-700" role="cell" th:id="${'product-updated-' + product.id}">
+                        <span class="products-mobile-label">Última actualización</span>
+                        <span th:text="${product.updatedAt != null ? #temporals.format(product.updatedAt, 'dd/MM/yyyy HH:mm') : (product.createdAt != null ? #temporals.format(product.createdAt, 'dd/MM/yyyy HH:mm') : '-')}"></span>
+                    </td>
+                    <td class="product-cell-stock px-4 py-3 align-top" role="cell">
                         <div class="flex flex-col">
-                            <span th:text="${product.stockAvailable}"></span>
-                            <span th:if="${product.stockAvailable <= product.stockMin}"
-                                  class="text-xs text-red-600">
-                                Stock bajo
-                            </span>
+                            <span class="product-stock-count" th:text="${product.stockAvailable}"></span>
+                            <span class="products-mobile-label product-stock-label"
+                                  th:if="${product.stockAvailable > product.stockMin}">en stock</span>
+                            <span th:if="${product.stockAvailable <= product.stockMin}" class="product-stock-warning text-xs text-red-600"
+                                  th:text="${product.stockAvailable <= 0 ? 'Sin stock' : 'Stock bajo'}">Stock bajo</span>
                         </div>
                     </td>
-                    <td class="px-4 py-3 align-top" th:text="${product.priceWholesale}"></td>
-                    <td class="px-4 py-3 align-top" th:text="${product.priceRetail}"></td>
-                    <td class="px-4 py-3 align-top" th:text="${#numbers.formatDecimal(product.vatRate,1,2) + '%'}"></td>
-                    <td class="px-4 py-3 align-top text-right space-x-2">
+                    <td class="product-cell-wholesale product-price px-4 py-3 align-top" role="cell">
+                        <span class="products-mobile-label">Mayorista</span>
+                        <span th:text="${product.priceWholesale != null ? '$ ' + #numbers.formatDecimal(product.priceWholesale, 1, 'POINT', 2, 'COMMA') : '—'}"></span>
+                    </td>
+                    <td class="product-cell-retail product-price px-4 py-3 align-top" role="cell">
+                        <span class="products-mobile-label">Minorista</span>
+                        <span th:text="${product.priceRetail != null ? '$ ' + #numbers.formatDecimal(product.priceRetail, 1, 'POINT', 2, 'COMMA') : '—'}"></span>
+                    </td>
+                    <td class="product-extra-cell px-4 py-3 align-top" role="cell" th:id="${'product-vat-' + product.id}">
+                        <span class="products-mobile-label">IVA</span>
+                        <span th:text="${#numbers.formatDecimal(product.vatRate,1,2) + '%'}"></span>
+                    </td>
+                    <td class="product-cell-actions px-4 py-3 align-top text-right" role="cell">
                         <button type="button"
-                                class="toggle-financing-btn text-emerald-700 hover:underline"
-                                th:attr="data-target='financing-' + ${product.id}">
-                            Financiacion
+                                class="toggle-financing-btn hover:underline" aria-expanded="false"
+                                th:attr="data-target='financing-' + ${product.id},aria-controls='financing-' + ${product.id}">
+                            Financiación
                         </button>
-                        <a sec:authorize="hasAuthority('PRODUCT_BARCODE_LABEL')"
-                           th:if="${product.barcode != null and #strings.length(product.barcode) == 13}"
-                           th:href="@{/products/barcode/label(barcode=${product.barcode},description=${product.description},productCode=${product.productCode})}"
-                           target="_blank"
-                           rel="noopener"
-                           class="text-indigo-700 hover:underline">
-                            Etiqueta
-                        </a>
-                        <a sec:authorize="hasAuthority('PRODUCT_BARCODE_SHEET')"
-                           th:if="${product.barcode != null and #strings.length(product.barcode) == 13}"
-                           th:href="@{/products/barcode/sheet(barcode=${product.barcode},description=${product.description},productCode=${product.productCode},copies=12)}"
-                           target="_blank"
-                           rel="noopener"
-                           class="text-fuchsia-700 hover:underline">
-                            Hoja
-                        </a>
-                        <a sec:authorize="hasAuthority('PRODUCT_UPDATE')"
-                           th:href="@{/products/{id}/edit(id=${product.id})}"
-                           class="text-blue-600 hover:underline">
-                            Editar
-                        </a>
-                        <button sec:authorize="hasAuthority('PRODUCT_DELETE')"
-                                type="button" aria-haspopup="dialog"
-                                th:data-delete-url="@{/products/{id}/delete(id=${product.id})}"
-                                th:data-product-code="${product.productCode}"
-                                th:data-product-description="${product.description}"
-                                class="text-red-600 hover:underline">
-                            Eliminar
+                        <button type="button" class="products-mobile-toggle products-control product-more-toggle"
+                                aria-expanded="false"
+                                th:attr="aria-controls=|product-actions-${product.id} product-barcode-${product.id} product-updated-${product.id} product-vat-${product.id}|">
+                            Más detalles
                         </button>
+                        <div class="product-extra-actions" th:id="${'product-actions-' + product.id}">
+                            <a sec:authorize="hasAuthority('PRODUCT_BARCODE_LABEL')"
+                               th:if="${product.barcode != null and #strings.length(product.barcode) == 13}"
+                               th:href="@{/products/barcode/label(barcode=${product.barcode},description=${product.description},productCode=${product.productCode})}"
+                               target="_blank"
+                               rel="noopener"
+                               class="text-indigo-700 hover:underline">
+                                Etiqueta
+                            </a>
+                            <a sec:authorize="hasAuthority('PRODUCT_BARCODE_SHEET')"
+                               th:if="${product.barcode != null and #strings.length(product.barcode) == 13}"
+                               th:href="@{/products/barcode/sheet(barcode=${product.barcode},description=${product.description},productCode=${product.productCode},copies=12)}"
+                               target="_blank"
+                               rel="noopener"
+                               class="text-fuchsia-700 hover:underline">
+                                Hoja
+                            </a>
+                            <a sec:authorize="hasAuthority('PRODUCT_UPDATE')"
+                               th:href="@{/products/{id}/edit(id=${product.id})}"
+                               class="text-blue-600 hover:underline">
+                                Editar
+                            </a>
+                            <button sec:authorize="hasAuthority('PRODUCT_DELETE')"
+                                    type="button" aria-haspopup="dialog"
+                                    th:data-delete-url="@{/products/{id}/delete(id=${product.id})}"
+                                    th:data-product-code="${product.productCode}"
+                                    th:data-product-description="${product.description}"
+                                    class="text-red-600 hover:underline">
+                                Eliminar
+                            </button>
+                        </div>
                     </td>
                 </tr>
-                <tr class="hidden financing-row border-t bg-slate-50"
+                <tr class="hidden financing-row border-t bg-slate-50" role="row"
                     th:id="${'financing-' + product.id}">
-                    <td colspan="11" class="px-4 py-4">
+                    <td colspan="11" class="px-4 py-4" role="cell">
                         <div class="rounded-lg border border-slate-200 bg-white p-4 financing-panel"
                               th:attr="data-base=${product.cost * (100 + product.vatRate) / 100},
                                        data-cost=${product.cost},
@@ -618,8 +648,8 @@
                                 </div>
                             </div>
 
-                            <div class="overflow-x-auto mt-3">
-                                <table class="min-w-full text-xs">
+                            <div class="products-plan-wrap overflow-x-auto mt-3">
+                                <table class="products-plan-table min-w-full text-xs" role="table" aria-label="Planes de financiación">
                                     <thead class="bg-slate-100">
                                     <tr>
                                         <th class="px-2 py-2 text-left">Plan</th>
@@ -628,30 +658,30 @@
                                         <th class="px-2 py-2 text-left">Cuota en efectivo</th>
                                     </tr>
                                     </thead>
-                                    <tbody>
-                                    <tr class="border-t">
-                                        <td class="px-2 py-2">Diaria</td>
-                                        <td class="px-2 py-2 js-dias-label">144 dias</td>
-                                        <td class="px-2 py-2 font-semibold js-dia">$0.00</td>
-                                        <td class="px-2 py-2 js-dia-ef">No aplica</td>
+                                    <tbody role="rowgroup">
+                                    <tr class="border-t" role="row">
+                                        <td class="px-2 py-2" role="cell">Diaria</td>
+                                        <td class="px-2 py-2 js-dias-label" role="cell">144 dias</td>
+                                        <td class="px-2 py-2 font-semibold" role="cell"><span class="products-mobile-label">Cuota financiada</span><span class="js-dia">$0.00</span></td>
+                                        <td class="px-2 py-2" role="cell"><span class="products-mobile-label">Cuota en efectivo</span><span class="js-dia-ef">No aplica</span></td>
                                     </tr>
-                                    <tr class="border-t">
-                                        <td class="px-2 py-2">Semanal</td>
-                                        <td class="px-2 py-2 js-semanas-label">13 semanas</td>
-                                        <td class="px-2 py-2 font-semibold js-semanal">$0.00</td>
-                                        <td class="px-2 py-2 js-semanal-ef">$0.00</td>
+                                    <tr class="border-t" role="row">
+                                        <td class="px-2 py-2" role="cell">Semanal</td>
+                                        <td class="px-2 py-2 js-semanas-label" role="cell">13 semanas</td>
+                                        <td class="px-2 py-2 font-semibold" role="cell"><span class="products-mobile-label">Cuota financiada</span><span class="js-semanal">$0.00</span></td>
+                                        <td class="px-2 py-2" role="cell"><span class="products-mobile-label">Cuota en efectivo</span><span class="js-semanal-ef">$0.00</span></td>
                                     </tr>
-                                    <tr class="border-t">
-                                        <td class="px-2 py-2">Mensual corto</td>
-                                        <td class="px-2 py-2 js-meses-corto-label">4 meses</td>
-                                        <td class="px-2 py-2 font-semibold js-mensual-corto">$0.00</td>
-                                        <td class="px-2 py-2 js-mensual-corto-ef">$0.00</td>
+                                    <tr class="border-t" role="row">
+                                        <td class="px-2 py-2" role="cell">Mensual corto</td>
+                                        <td class="px-2 py-2 js-meses-corto-label" role="cell">4 meses</td>
+                                        <td class="px-2 py-2 font-semibold" role="cell"><span class="products-mobile-label">Cuota financiada</span><span class="js-mensual-corto">$0.00</span></td>
+                                        <td class="px-2 py-2" role="cell"><span class="products-mobile-label">Cuota en efectivo</span><span class="js-mensual-corto-ef">$0.00</span></td>
                                     </tr>
-                                    <tr class="border-t monthly-long-plan-row">
-                                        <td class="px-2 py-2">Mensual largo</td>
-                                        <td class="px-2 py-2 js-meses-largo-label">8 meses</td>
-                                        <td class="px-2 py-2 font-semibold js-mensual-largo">$0.00</td>
-                                        <td class="px-2 py-2 js-mensual-largo-ef">$0.00</td>
+                                    <tr class="border-t monthly-long-plan-row" role="row">
+                                        <td class="px-2 py-2" role="cell">Mensual largo</td>
+                                        <td class="px-2 py-2 js-meses-largo-label" role="cell">8 meses</td>
+                                        <td class="px-2 py-2 font-semibold" role="cell"><span class="products-mobile-label">Cuota financiada</span><span class="js-mensual-largo">$0.00</span></td>
+                                        <td class="px-2 py-2" role="cell"><span class="products-mobile-label">Cuota en efectivo</span><span class="js-mensual-largo-ef">$0.00</span></td>
                                     </tr>
                                     </tbody>
                                 </table>
@@ -668,15 +698,15 @@
                 </tr>
             </th:block>
 
-            <tr th:if="${#lists.isEmpty(products)}">
-                <td colspan="11" class="px-4 py-6 text-center text-gray-500">
-                    No hay productos registrados
+            <tr th:if="${#lists.isEmpty(products)}" class="products-empty" role="row">
+                <td colspan="11" class="px-4 py-6 text-center text-gray-500" role="cell">
+                    No se encontraron productos
                 </td>
             </tr>
             </tbody>
         </table>
         </div>
-        <div class="border-t border-slate-200 px-4 py-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="products-pagination border-t border-slate-200 px-4 py-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <span class="text-sm text-slate-600"
                   th:text="${totalPages > 0 ? 'Pagina ' + (currentPage + 1) + ' de ' + totalPages + ' · Mostrando hasta ' + pageSize + ' productos' : 'Sin productos'}">
                 Pagina 1
@@ -1192,6 +1222,9 @@
                 if (button && targetRow && targetRow.classList.contains('hidden')) {
                     button.click();
                 }
+                if (scanProductCardModal?.classList.contains('hidden')) {
+                    button?.focus({preventScroll: true});
+                }
             }
 
             function resolveProductByBarcode(barcode) {
@@ -1511,8 +1544,20 @@
                     return;
                 }
                 const term = scannedProductState.barcode || scannedProductState.productCode || scannedProductState.description || '';
-                window.location.href = '/products?q=' + encodeURIComponent(term) + '&productId=' + encodeURIComponent(scannedProductState.productId);
+                const query = new URLSearchParams({q: term, productId: scannedProductState.productId});
+                if (scannedProductState.stockAvailable <= 0) {
+                    query.set('includeOutOfStock', 'true');
+                }
+                window.location.href = '/products?' + query.toString();
             }
+
+            document.querySelectorAll('.products-mobile-toggle').forEach(button => {
+                button.addEventListener('click', function () {
+                    const expanded = button.getAttribute('aria-expanded') !== 'true';
+                    button.setAttribute('aria-expanded', String(expanded));
+                    button.closest('.product-row')?.toggleAttribute('data-show-details', expanded);
+                });
+            });
 
             document.querySelectorAll('.toggle-financing-btn').forEach(button => {
                 button.addEventListener('click', function () {
@@ -1524,11 +1569,15 @@
 
                     const isHidden = targetRow.classList.contains('hidden');
                     document.querySelectorAll('.financing-row').forEach(row => row.classList.add('hidden'));
+                    document.querySelectorAll('.toggle-financing-btn[aria-expanded="true"]').forEach(trigger => {
+                        trigger.setAttribute('aria-expanded', 'false');
+                    });
                     if (!isHidden) {
                         return;
                     }
 
                     targetRow.classList.remove('hidden');
+                    button.setAttribute('aria-expanded', 'true');
                     const panel = targetRow.querySelector('.financing-panel');
                     if (panel) {
                         renderPanel(panel);
@@ -1537,6 +1586,16 @@
             });
 
             document.querySelectorAll('.product-image-trigger').forEach(button => {
+                const image = button.querySelector('img');
+                const placeholder = button.nextElementSibling;
+                const showPlaceholder = () => {
+                    button.hidden = true;
+                    placeholder.hidden = false;
+                };
+                image.addEventListener('error', showPlaceholder, {once: true});
+                if (image.complete && image.naturalWidth === 0) {
+                    showPlaceholder();
+                }
                 button.addEventListener('click', function () {
                     const row = button.closest('.product-row');
                     const product = extractProductDetailsFromRow(row);
@@ -1728,6 +1787,11 @@
                 }
             });
             renderHistoryRows();
+            const requestedProduct = productRows.find(row => row.classList.contains('bg-amber-50'));
+            if (requestedProduct) {
+                requestedProduct.scrollIntoView({block: 'center'});
+                requestedProduct.focus({preventScroll: true});
+            }
         })();
     </script>
 

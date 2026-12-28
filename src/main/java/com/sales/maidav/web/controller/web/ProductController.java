@@ -42,6 +42,7 @@ import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Controller
@@ -433,7 +434,7 @@ public class ProductController {
                 "barcode", product.getBarcode(),
                 "productCode", product.getProductCode(),
                 "description", product.getDescription(),
-                "imagePath", product.getImagePath(),
+                "imagePath", Objects.toString(product.getImagePath(), ""),
                 "stockAvailable", product.getStockAvailable(),
                 "priceRetail", product.getPriceRetail(),
                 "costAmount", resolveProductCost(product),
