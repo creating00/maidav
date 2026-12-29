@@ -87,11 +87,10 @@ class ProductControllerTest {
                 .thenReturn(new PageImpl<>(List.of()));
         when(providerService.findAll()).thenReturn(List.of());
         when(clientService.findAll()).thenReturn(List.of());
-        when(productService.findRecentAdjustments()).thenReturn(List.of());
 
         ExtendedModelMap model = new ExtendedModelMap();
 
-        String view = productController.list(null, null, null, null, null, 0, null, model);
+        String view = productController.list(null, null, null, null, 0, null, null, null, null, model);
 
         assertThat(view).isEqualTo("pages/products/index");
         assertThat(model.get("includeOutOfStock")).isEqualTo(false);
@@ -105,11 +104,10 @@ class ProductControllerTest {
                 .thenReturn(new PageImpl<>(List.of()));
         when(providerService.findAll()).thenReturn(List.of());
         when(clientService.findAll()).thenReturn(List.of());
-        when(productService.findRecentAdjustments()).thenReturn(List.of());
 
         ExtendedModelMap model = new ExtendedModelMap();
 
-        productController.list(null, true, "mesa", null, null, 0, null, model);
+        productController.list(null, true, "mesa", null, 0, null, null, null, null, model);
 
         assertThat(model.get("includeOutOfStock")).isEqualTo(true);
         verify(productService).findPageForListing(eq(false), eq(true), eq("mesa"), eq(null), eq(null), any(PageRequest.class));

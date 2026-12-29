@@ -25,7 +25,7 @@ public class ProductImageExportController {
     private final ProductImageExportService productImageExportService;
 
     @GetMapping("/products/images/export")
-    @PreAuthorize("hasAuthority('PRODUCT_READ')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('PRODUCT_READ')")
     public String exportImages(HttpServletResponse response, RedirectAttributes redirectAttributes) throws IOException {
         Path archive = null;
         try {
