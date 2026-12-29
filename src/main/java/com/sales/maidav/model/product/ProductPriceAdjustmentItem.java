@@ -1,6 +1,8 @@
 package com.sales.maidav.model.product;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 
@@ -37,6 +39,30 @@ public class ProductPriceAdjustmentItem {
 
     @Column(name = "new_price_retail_net", precision = 12, scale = 2)
     private BigDecimal newPriceRetailNet;
+
+    @Getter @Setter
+    @Column(name = "previous_price_wholesale", precision = 12, scale = 2)
+    private BigDecimal previousPriceWholesale;
+
+    @Getter @Setter
+    @Column(name = "new_price_wholesale", precision = 12, scale = 2)
+    private BigDecimal newPriceWholesale;
+
+    @Getter @Setter
+    @Column(name = "previous_price_retail", precision = 12, scale = 2)
+    private BigDecimal previousPriceRetail;
+
+    @Getter @Setter
+    @Column(name = "new_price_retail", precision = 12, scale = 2)
+    private BigDecimal newPriceRetail;
+
+    @Getter @Setter
+    @Column(name = "previous_vat_rate", precision = 5, scale = 2)
+    private BigDecimal previousVatRate;
+
+    @Getter @Setter
+    @Column(name = "new_vat_rate", precision = 5, scale = 2)
+    private BigDecimal newVatRate;
 
     public Long getId() {
         return id;

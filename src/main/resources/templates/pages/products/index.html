@@ -5,6 +5,7 @@
 
 <section th:fragment="content" class="products-page">
     <link rel="stylesheet" th:href="@{/css/products.css}">
+    <script th:src="@{/js/catalog-price-adjustment.js}" defer></script>
 
     <div class="app-page-toolbar">
         <div class="app-page-toolbar__copy">
@@ -13,9 +14,8 @@
         </div>
 
         <div class="app-page-toolbar__actions">
-            <div class="products-toolbar-more">
-                <button type="button" class="products-mobile-toggle products-control"
-                        aria-controls="products-tools" aria-expanded="false">Más acciones</button>
+            <details sec:authorize="hasRole('ADMIN')" class="products-toolbar-more products-admin-tools">
+                <summary class="products-control">Más acciones</summary>
                 <div id="products-tools" class="products-toolbar-tools">
                     <div sec:authorize="hasAuthority('PRODUCT_READ')" class="products-exports flex flex-wrap gap-2">
                         <a th:href="@{/products/images/export}" title="Descargar las imágenes vigentes de todo el catálogo, incluidos los productos sin stock" class="rounded border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50">Exportar imágenes ZIP</a>
@@ -26,14 +26,13 @@
                         <a th:href="@{/products/price-list/export(type='FINANCING',format='PDF')}" class="rounded bg-emerald-700 px-3 py-2 text-sm text-white hover:bg-emerald-800">Financiados PDF</a>
                         <a th:href="@{/products/price-list/export(type='FINANCING',format='EXCEL')}" class="rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 hover:bg-emerald-100">Financiados Excel</a>
                     </div>
-                    <button sec:authorize="hasAuthority('PRODUCT_UPDATE')"
-                            type="button"
+                    <button type="button"
                             id="open-adjustments-history"
                             class="bg-slate-700 text-white px-4 py-2 rounded hover:bg-slate-800">
                         Ver historial de ajustes
                     </button>
                 </div>
-            </div>
+            </details>
             <a sec:authorize="hasAuthority('PRODUCT_CREATE')"
                th:href="@{/products/new}"
                class="products-new bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
@@ -57,15 +56,7 @@
         <a th:href="@{/products(includeOutOfStock=${includeOutOfStock})}" class="text-sm text-amber-900 hover:underline">Ver todos</a>
     </div>
 
-    <nav aria-label="Vistas de productos" class="mb-4 flex flex-wrap gap-2 text-sm">
-        <a th:href="@{/products}" th:attr="aria-current=${monthlyFilter == null ? 'page' : null}"
-           class="rounded border border-slate-300 px-3 py-2 aria-[current=page]:bg-slate-800 aria-[current=page]:text-white">Catálogo</a>
-        <a th:href="@{/products/pending-prices(q=${q},providerId=${providerId})}"
-           th:attr="aria-current=${monthlyFilter != null ? 'page' : null}"
-           class="rounded border border-slate-300 px-3 py-2 aria-[current=page]:bg-slate-800 aria-[current=page]:text-white">Precios pendientes</a>
-    </nav>
-
-    <form th:if="${monthlyFilter == null}" method="get" th:action="@{/products}" class="products-search mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <form id="catalog-price-filters" method="get" th:action="@{/products}" class="products-search mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <input th:if="${lowStockOnly}" type="hidden" name="lowStock" value="true">
         <div class="products-search-bar">
             <div class="products-search-field">
@@ -78,7 +69,7 @@
         </div>
         <button type="button" class="products-mobile-toggle products-control products-filter-toggle"
                 aria-controls="products-filters" aria-expanded="false">
-            Filtros<span th:if="${providerId != null or !#strings.isEmpty(updateAgeFilter) or includeOutOfStock or lowStockOnly == true}"
+            Filtros<span th:if="${providerId != null or (priceFilter != null and (priceFilter.days() > 0 or priceFilter.stock().name() != 'ALL')) or includeOutOfStock or lowStockOnly == true}"
                          class="products-filter-status">Activos</span>
         </button>
         <div id="products-filters" class="products-filter-fields">
@@ -93,17 +84,35 @@
                     </option>
                 </select>
             </div>
-            <div>
-                <label for="products-update-age">Última actualización</label>
-                <select id="products-update-age" name="updateAgeFilter" class="w-full rounded border px-4 py-2">
-                    <option value="" th:selected="${updateAgeFilter == null or updateAgeFilter == ''}">Todas</option>
-                    <option value="RECENT_15" th:selected="${updateAgeFilter == 'RECENT_15'}">Actualizados en 15 días</option>
-                    <option value="RECENT_30" th:selected="${updateAgeFilter == 'RECENT_30'}">Actualizados en 30 días</option>
-                    <option value="STALE_30" th:selected="${updateAgeFilter == 'STALE_30'}">No actualizados en 30 días</option>
-                    <option value="STALE_60" th:selected="${updateAgeFilter == 'STALE_60'}">No actualizados en 60 días</option>
-                </select>
-            </div>
-            <label class="products-stock-filter">
+            <th:block th:if="${priceFilter != null}">
+                <div>
+                    <label for="price-age-days">Sin actualizar hace X días o más</label>
+                    <input id="price-age-days" name="days" type="number" min="0" max="2147483647" step="1"
+                           th:value="${priceFilter.days()}" class="w-full rounded border px-3 py-2" />
+                    <div class="products-age-shortcuts" aria-label="Accesos de antigüedad">
+                        <button th:each="quick : ${#numbers.sequence(0, 90, 30)}" type="button" class="products-control"
+                                th:data-price-days="${quick}" th:attr="aria-pressed=${priceFilter.days() == quick}"
+                                th:text="${quick == 0 ? 'Todos' : '+' + quick + ' días'}"></button>
+                    </div>
+                </div>
+                <div>
+                    <label for="price-age-list">Antigüedad de la lista</label>
+                    <select id="price-age-list" name="priceList" class="w-full rounded border px-3 py-2">
+                        <option value="RETAIL" th:selected="${priceFilter.priceList().name() == 'RETAIL'}">Minorista</option>
+                        <option value="WHOLESALE" th:selected="${priceFilter.priceList().name() == 'WHOLESALE'}">Mayorista</option>
+                        <option value="ALL" th:selected="${priceFilter.priceList().name() == 'ALL'}">Ambas</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="price-filter-stock">Stock</label>
+                    <select id="price-filter-stock" name="stock" class="w-full rounded border px-3 py-2">
+                        <option value="ALL" th:selected="${priceFilter.stock().name() == 'ALL'}">Todos</option>
+                        <option value="IN_STOCK" th:selected="${priceFilter.stock().name() == 'IN_STOCK'}">Con stock</option>
+                        <option value="OUT_OF_STOCK" th:selected="${priceFilter.stock().name() == 'OUT_OF_STOCK'}">Sin stock</option>
+                    </select>
+                </div>
+            </th:block>
+            <label th:if="${priceFilter == null}" class="products-stock-filter">
                 <input type="checkbox" name="includeOutOfStock" value="true" th:checked="${includeOutOfStock}">
                 <span>Solo sin stock</span>
             </label>
@@ -111,77 +120,6 @@
             <a th:href="@{/products}" class="products-control">Limpiar</a>
         </div>
     </form>
-
-    <section th:if="${monthlyFilter != null}" aria-labelledby="pending-price-title"
-             class="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-                <h2 id="pending-price-title" class="text-base font-semibold text-slate-900">Actualización mensual de precios</h2>
-                <p class="text-sm text-slate-600"
-                   th:text="|Del ${#temporals.format(monthlyPeriod.firstDay(), 'dd/MM/yyyy')} al ${#temporals.format(monthlyPeriod.lastDay(), 'dd/MM/yyyy')} inclusive|">
-                </p>
-            </div>
-            <p class="text-sm font-semibold text-slate-800" th:text="|Productos pendientes: ${productPage.totalElements}|"></p>
-            <button type="button" id="scanProductLookupBtn" class="products-control">Escanear</button>
-        </div>
-        <form method="get" th:action="@{/products/pending-prices}" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_auto] xl:items-end">
-            <label class="block text-sm font-medium text-slate-700">
-                Buscar
-                <input name="q" th:value="${q}" placeholder="Código, barra, descripción o proveedor"
-                       class="mt-1 block w-full rounded border border-slate-300 px-3 py-2" />
-            </label>
-            <label class="block text-sm font-medium text-slate-700">
-                Proveedor
-                <select name="providerId" class="mt-1 block w-full rounded border border-slate-300 px-3 py-2">
-                    <option value="">Todos los proveedores</option>
-                    <option th:each="provider : ${providers}" th:value="${provider.id}"
-                            th:selected="${providerId != null and provider.id == providerId}" th:text="${provider.name}"></option>
-                </select>
-            </label>
-            <label class="block text-sm font-medium text-slate-700">
-                Lista de precios
-                <select name="scope" class="mt-1 block w-full rounded border border-slate-300 px-3 py-2">
-                    <option value="RETAIL" th:selected="${monthlyFilter.scope().name() == 'RETAIL'}">Minorista</option>
-                    <option value="WHOLESALE" th:selected="${monthlyFilter.scope().name() == 'WHOLESALE'}">Mayorista</option>
-                </select>
-            </label>
-            <label class="block text-sm font-medium text-slate-700">
-                Stock
-                <select name="stock" class="mt-1 block w-full rounded border border-slate-300 px-3 py-2">
-                    <option value="ALL" th:selected="${monthlyFilter.stock().name() == 'ALL'}">Todos</option>
-                    <option value="IN_STOCK" th:selected="${monthlyFilter.stock().name() == 'IN_STOCK'}">Con stock</option>
-                    <option value="OUT_OF_STOCK" th:selected="${monthlyFilter.stock().name() == 'OUT_OF_STOCK'}">Sin stock</option>
-                </select>
-            </label>
-            <button class="rounded border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50">Filtrar</button>
-        </form>
-
-        <div sec:authorize="hasAuthority('PRODUCT_UPDATE')" class="mt-4 border-t border-slate-200 pt-4">
-            <p th:if="${!monthlyPeriod.open()}" class="text-sm text-slate-600">El aumento por pendientes está disponible durante el período indicado.</p>
-            <form th:if="${monthlyPeriod.open() and productPage.totalElements > 0 and monthlyPreview == null}"
-                  method="post" th:action="@{/products/pending-prices/preview}" class="flex flex-wrap items-end gap-3">
-                <input type="hidden" name="scope" th:value="${monthlyFilter.scope()}" />
-                <input type="hidden" name="stock" th:value="${monthlyFilter.stock()}" />
-                <input type="hidden" name="q" th:value="${q}" />
-                <input type="hidden" name="providerId" th:value="${providerId}" />
-                <label class="block text-sm font-medium text-slate-700">
-                    Aumento (%)
-                    <input type="number" name="percentage" min="0.01" max="9999.99" step="0.01" placeholder="Ej. 15" required
-                           class="mt-1 block w-32 rounded border border-slate-300 px-3 py-2" />
-                </label>
-                <button class="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">Revisar aumento</button>
-            </form>
-            <form th:if="${monthlyPreview != null}" method="post" th:action="@{/products/pending-prices/confirm}"
-                  class="flex flex-wrap items-center gap-3 rounded-lg bg-blue-50 p-3 text-sm text-slate-800">
-                <input type="hidden" name="token" th:value="${monthlyConfirmationToken}" />
-                <p class="grow" th:text="|Aumentar ${monthlyPreview.percentage().stripTrailingZeros().toPlainString()}% en la lista ${monthlyFilter.scope().name() == 'RETAIL' ? 'minorista' : 'mayorista'} de ${monthlyPreview.productIds().size()} producto(s).|">
-                </p>
-                <a th:href="@{/products/pending-prices(scope=${monthlyFilter.scope()},stock=${monthlyFilter.stock()},q=${q},providerId=${providerId})}"
-                   class="rounded border border-slate-300 px-3 py-2">Cancelar</a>
-                <button class="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700">Confirmar aumento</button>
-            </form>
-        </div>
-    </section>
 
     <div id="scanLookupResult" role="status" class="hidden rounded-lg border border-sky-200 bg-white px-4 py-3 text-sm text-slate-700"></div>
 
@@ -338,56 +276,83 @@
         </div>
     </div>
 
-    <div th:if="${monthlyFilter == null}" sec:authorize="hasAuthority('PRODUCT_UPDATE')" class="products-price-adjustment">
-        <button type="button" class="products-mobile-toggle products-control"
-                aria-controls="products-price-adjustment-form" aria-expanded="false">Ajustar precios</button>
-    <form id="products-price-adjustment-form" method="post"
-          th:action="@{/products/bulk-increase}"
-          class="mb-4 rounded border border-blue-200 bg-blue-50 p-4 flex flex-wrap gap-3 items-end">
-        <div>
-            <label class="block text-xs text-gray-600 mb-1">Tipo</label>
-            <select name="adjustmentType" class="border rounded px-3 py-2 min-w-44" required>
-                <option th:each="type : ${adjustmentTypes}"
-                        th:value="${type.name()}"
-                        th:text="${type.name() == 'INCREASE' ? 'Aumento' : 'Descuento'}"></option>
-            </select>
-        </div>
-        <div>
-            <label class="block text-xs text-gray-600 mb-1">Proveedor</label>
-            <select name="providerId" class="border rounded px-3 py-2 min-w-56">
-                <option value="">Todos</option>
-                <option th:each="provider : ${providers}"
-                        th:value="${provider.id}"
-                        th:text="${provider.name}"></option>
-            </select>
-        </div>
-        <div>
-            <label class="block text-xs text-gray-600 mb-1">Aplicar a</label>
-            <select name="scope" class="border rounded px-3 py-2 min-w-44">
-                <option value="ALL">Todos</option>
-                <option value="WHOLESALE">Mayorista</option>
-                <option value="RETAIL">Minorista</option>
-            </select>
-        </div>
-        <div>
-            <label class="block text-xs text-gray-600 mb-1">Porcentaje (%)</label>
-            <input type="number" name="percentage" step="0.01" min="0.01" placeholder="Ej: 5"
-                   class="border rounded px-3 py-2 w-32" required/>
-        </div>
-        <button class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-            Aplicar ajuste
-        </button>
-        <p class="text-xs text-gray-600">
-            El sistema aplica aumento o descuento en bloque y guarda historial para poder deshacer con precision.
-        </p>
-    </form>
-    </div>
+    <th:block sec:authorize="hasRole('ADMIN') and hasAuthority('PRODUCT_UPDATE')">
+        <form id="catalog-price-adjustment" method="post" th:action="@{/products/price-adjustments/preview}"
+              th:attr="data-selection-owner=${#authentication.name},data-clear-selection=${clearPriceSelection == true}"
+              class="products-adjustment-bar mb-4 rounded-2xl border border-slate-200 bg-white p-4">
+            <input type="hidden" name="lowStock" th:value="${priceFilter.lowStock()}" />
+            <input type="hidden" name="stock" th:value="${priceFilter.stock()}" />
+            <input type="hidden" name="q" th:value="${q}" />
+            <input type="hidden" name="providerId" th:value="${providerId}" />
+            <input type="hidden" name="days" th:value="${priceFilter.days()}" />
+            <input type="hidden" name="priceList" th:value="${priceFilter.priceList()}" />
+            <input type="hidden" name="page" th:value="${currentPage}" />
+            <div class="products-adjustment-selection">
+                <label class="products-select-page-mobile">
+                    <input type="checkbox" data-price-select-page /> Seleccionar esta página
+                </label>
+                <output id="price-selection-count" aria-live="polite">0 productos seleccionados</output>
+                <button type="button" id="clear-price-selection" class="text-sm text-blue-700 underline" hidden>Limpiar selección</button>
+            </div>
+            <label>Tipo
+                <select name="type" class="rounded border px-3 py-2">
+                    <option value="INCREASE" th:selected="${pricePreview == null or pricePreview.type().name() == 'INCREASE'}">Aumento</option>
+                    <option value="DISCOUNT" th:selected="${pricePreview != null and pricePreview.type().name() == 'DISCOUNT'}">Descuento</option>
+                </select>
+            </label>
+            <label>Ajustar lista
+                <select name="scope" class="rounded border px-3 py-2">
+                    <option value="RETAIL" th:selected="${pricePreview == null or pricePreview.scope().name() == 'RETAIL'}">Minorista</option>
+                    <option value="WHOLESALE" th:selected="${pricePreview != null and pricePreview.scope().name() == 'WHOLESALE'}">Mayorista</option>
+                    <option value="ALL" th:selected="${pricePreview != null and pricePreview.scope().name() == 'ALL'}">Ambas</option>
+                </select>
+            </label>
+            <label>Porcentaje (%)
+                <input type="number" name="percentage" step="0.01" min="0.01" max="9999.99" required
+                       th:value="${pricePreview == null ? null : pricePreview.percentage()}"
+                       placeholder="Ej. 15" class="w-full rounded border px-3 py-2" />
+            </label>
+            <button id="price-review-button" class="products-control products-control--primary" disabled>Revisar ajuste</button>
+        </form>
 
-    <div sec:authorize="hasAuthority('PRODUCT_UPDATE')"
+        <dialog th:if="${pricePreview != null}" id="catalog-price-preview" aria-labelledby="price-preview-title"
+                class="products-price-dialog rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:p-6">
+            <h2 id="price-preview-title" class="text-lg font-semibold">Revisar ajuste</h2>
+            <p class="mb-4 text-sm text-slate-700"
+               th:text="|${pricePreview.type().name() == 'INCREASE' ? 'Aumento' : 'Descuento'} del ${#numbers.formatDecimal(pricePreview.percentage(), 1, 'POINT', 2, 'COMMA')}% · ${pricePreview.rows().size()} seleccionados · Precios con IVA|"></p>
+            <div class="products-price-comparison">
+                <table class="w-full text-left text-sm">
+                    <thead><tr>
+                        <th scope="col" class="p-2">Producto</th>
+                        <th scope="col" class="p-2" th:if="${pricePreview.scope().name() != 'RETAIL'}">Mayorista</th>
+                        <th scope="col" class="p-2" th:if="${pricePreview.scope().name() != 'WHOLESALE'}">Minorista</th>
+                    </tr></thead>
+                    <tbody>
+                    <tr th:each="row : ${pricePreview.rows()}" class="border-t border-slate-200">
+                        <th scope="row" class="p-2 font-medium" th:text="${row.description()}"></th>
+                        <td th:each="change : ${row.changes()}" class="p-2">
+                            <span class="whitespace-nowrap" th:text="|$ ${#numbers.formatDecimal(change.currentPrice(), 1, 'POINT', 2, 'COMMA')}|"></span>
+                            <strong th:if="${change.changed()}" class="whitespace-nowrap"
+                                    th:text="|→ $ ${#numbers.formatDecimal(change.newPrice(), 1, 'POINT', 2, 'COMMA')}|"></strong>
+                            <span th:unless="${change.changed()}" class="block text-xs text-slate-600">Sin cambio por redondeo</span>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <form method="post" th:action="@{/products/price-adjustments/confirm}" class="mt-4 flex flex-wrap justify-end gap-2">
+                <input type="hidden" name="token" th:value="${priceConfirmationToken}" />
+                <button type="button" class="products-control" data-close-price-preview>Cancelar</button>
+                <button type="submit" class="products-control products-control--primary" th:disabled="${!pricePreview.hasChanges()}">Confirmar ajuste</button>
+            </form>
+        </dialog>
+    </th:block>
+
+    <div sec:authorize="hasRole('ADMIN')"
          id="adjustments-history-backdrop"
          class="hidden fixed inset-0 bg-black/40 z-40"></div>
 
-    <aside sec:authorize="hasAuthority('PRODUCT_UPDATE')"
+    <aside sec:authorize="hasRole('ADMIN')"
            id="adjustments-history-panel"
            class="hidden fixed right-2 top-16 h-[82vh] w-[96vw] md:w-[560px] bg-white rounded-lg border border-slate-200 shadow-2xl z-50 flex flex-col">
         <div class="flex items-center justify-between border-b px-4 py-3">
@@ -444,7 +409,7 @@
                         <span th:if="${adjustment.undone}" class="text-slate-600">Deshecho</span>
                     </td>
                     <td class="px-3 py-2 text-right">
-                        <form th:if="${!adjustment.undone}"
+                        <form sec:authorize="hasAuthority('PRODUCT_UPDATE')" th:if="${!adjustment.undone}"
                               th:action="@{/products/adjustments/{id}/undo(id=${adjustment.id})}"
                               method="post"
                               onsubmit="return confirm('Deshacer este ajuste? Esta accion aplica la inversa exacta solo sobre los productos afectados originalmente.');">
@@ -490,17 +455,22 @@
                   data-monthly-long-min-cost=${calculatorConfig.monthlyLongMinCost}"
          class="hidden"></div>
 
-    <div class="products-list bg-white rounded shadow overflow-hidden">
+    <div class="products-list bg-white rounded shadow overflow-hidden"
+         th:with="priceCutoff=${priceFilter != null and priceFilter.days() > 0 ? priceFilter.cutoff() : null}">
         <div class="products-list-scroll max-h-[38rem] overflow-auto">
         <table class="products-table min-w-full text-sm" role="table" aria-label="Productos">
             <thead class="products-table-head bg-gray-100 text-left">
             <tr>
                 <th class="px-4 py-3">Imagen</th>
-                <th class="px-4 py-3">Descripcion</th>
+                <th class="px-4 py-3">
+                    <input sec:authorize="hasRole('ADMIN') and hasAuthority('PRODUCT_UPDATE')" type="checkbox"
+                           data-price-select-page aria-label="Seleccionar productos de esta página" />
+                    Descripción
+                </th>
                 <th class="px-4 py-3">Proveedor</th>
                 <th class="px-4 py-3">Codigo</th>
                 <th class="px-4 py-3">Codigo barra</th>
-                <th class="px-4 py-3">Ultima actualizacion</th>
+                <th th:if="${priceFilter != null}" class="px-4 py-3">Última actualización de precio</th>
                 <th class="px-4 py-3">Stock</th>
                 <th class="px-4 py-3">Mayorista</th>
                 <th class="px-4 py-3">Minorista</th>
@@ -535,6 +505,11 @@
                               th:attr="hidden=${hasImage ? 'hidden' : null}">Sin imagen</span>
                     </td>
                     <td class="product-cell-name px-4 py-3 align-top" role="cell">
+                        <label sec:authorize="hasRole('ADMIN') and hasAuthority('PRODUCT_UPDATE')" class="products-price-select">
+                            <input type="checkbox" name="productIds" form="catalog-price-adjustment" th:value="${product.id}"
+                                   th:checked="${selectedPriceIds != null and selectedPriceIds.contains(product.id)}"
+                                   th:attr="aria-label=${'Seleccionar ' + product.description}" />
+                        </label>
                         <div class="max-w-sm">
                             <p class="font-semibold text-slate-900" th:text="${product.description}"></p>
                         </div>
@@ -551,9 +526,18 @@
                         <span class="products-mobile-label">Código de barras</span>
                         <span th:text="${product.barcode != null and !product.barcode.isBlank() ? product.barcode : '-'}"></span>
                     </td>
-                    <td class="product-extra-cell px-4 py-3 align-top text-xs text-slate-700" role="cell" th:id="${'product-updated-' + product.id}">
-                        <span class="products-mobile-label">Última actualización</span>
-                        <span th:text="${product.updatedAt != null ? #temporals.format(product.updatedAt, 'dd/MM/yyyy HH:mm') : (product.createdAt != null ? #temporals.format(product.createdAt, 'dd/MM/yyyy HH:mm') : '-')}"></span>
+                    <td th:if="${priceFilter != null}" class="product-extra-cell px-4 py-3 align-top text-xs text-slate-700"
+                        role="cell" th:id="${'product-updated-' + product.id}"
+                        th:with="dates=${priceDates[product.id]},
+                                 retailSince=${dates.retailDate() ?: product.createdAt.toLocalDate()},
+                                 wholesaleSince=${dates.wholesaleDate() ?: product.createdAt.toLocalDate()}">
+                        <span class="products-mobile-label">Última actualización de precio</span>
+                        <span class="block">Minorista · <span th:text="${dates.retailDate() == null ? 'Sin cambios registrados' : #temporals.format(dates.retailDate(), 'dd/MM/yyyy')}"></span>
+                            <strong th:if="${priceCutoff != null and !retailSince.isAfter(priceCutoff)}" class="text-amber-800">Pendiente</strong>
+                        </span>
+                        <span class="block">Mayorista · <span th:text="${dates.wholesaleDate() == null ? 'Sin cambios registrados' : #temporals.format(dates.wholesaleDate(), 'dd/MM/yyyy')}"></span>
+                            <strong th:if="${priceCutoff != null and !wholesaleSince.isAfter(priceCutoff)}" class="text-amber-800">Pendiente</strong>
+                        </span>
                     </td>
                     <td class="product-cell-stock px-4 py-3 align-top" role="cell">
                         <div class="flex flex-col">
@@ -584,7 +568,7 @@
                         </button>
                         <button type="button" class="products-mobile-toggle products-control product-more-toggle"
                                 aria-expanded="false"
-                                th:attr="aria-controls=|product-actions-${product.id} product-barcode-${product.id} product-updated-${product.id} product-vat-${product.id}|">
+                                th:attr="aria-controls=|product-actions-${product.id} product-barcode-${product.id} ${priceFilter != null ? 'product-updated-' + product.id : ''} product-vat-${product.id}|">
                             Más detalles
                         </button>
                         <div class="product-extra-actions" th:id="${'product-actions-' + product.id}">
@@ -622,7 +606,7 @@
                 </tr>
                 <tr class="hidden financing-row border-t bg-slate-50" role="row"
                     th:id="${'financing-' + product.id}">
-                    <td colspan="11" class="px-4 py-4" role="cell">
+                    <td th:colspan="${priceFilter != null ? 11 : 10}" class="px-4 py-4" role="cell">
                         <div class="rounded-lg border border-slate-200 bg-white p-4 financing-panel"
                               th:attr="data-base=${product.cost * (100 + product.vatRate) / 100},
                                        data-cost=${product.cost},
@@ -699,7 +683,7 @@
             </th:block>
 
             <tr th:if="${#lists.isEmpty(products)}" class="products-empty" role="row">
-                <td colspan="11" class="px-4 py-6 text-center text-gray-500" role="cell">
+                <td th:colspan="${priceFilter != null ? 11 : 10}" class="px-4 py-6 text-center text-gray-500" role="cell">
                     No se encontraron productos
                 </td>
             </tr>
@@ -712,11 +696,8 @@
                 Pagina 1
             </span>
             <div class="flex items-center gap-2">
-                <a th:if="${currentPage > 0 and monthlyFilter != null}"
-                   th:href="@{/products/pending-prices(page=${currentPage - 1},scope=${monthlyFilter.scope()},stock=${monthlyFilter.stock()},q=${q},providerId=${providerId})}"
-                   class="rounded border border-slate-300 px-3 py-1.5 hover:bg-slate-50">Anterior</a>
-                <a th:if="${currentPage > 0 and monthlyFilter == null}"
-                   th:href="@{/products(page=${currentPage - 1},lowStock=${lowStockOnly},includeOutOfStock=${includeOutOfStock},q=${q},providerId=${providerId},updateAgeFilter=${updateAgeFilter},productId=${focusProductId})}"
+                <a th:if="${currentPage > 0}"
+                   th:href="@{/products(page=${currentPage - 1},lowStock=${lowStockOnly},includeOutOfStock=${includeOutOfStock},q=${q},providerId=${providerId},stock=${priceFilter != null ? priceFilter.stock() : null},days=${priceFilter != null ? priceFilter.days() : null},priceList=${priceFilter != null ? priceFilter.priceList() : null},productId=${focusProductId})}"
                    class="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100">
                     Anterior
                 </a>
@@ -724,11 +705,8 @@
                       class="rounded border border-slate-200 px-3 py-1.5 text-sm text-slate-400">
                     Anterior
                 </span>
-                <a th:if="${currentPage + 1 < totalPages and monthlyFilter != null}"
-                   th:href="@{/products/pending-prices(page=${currentPage + 1},scope=${monthlyFilter.scope()},stock=${monthlyFilter.stock()},q=${q},providerId=${providerId})}"
-                   class="rounded border border-slate-300 px-3 py-1.5 hover:bg-slate-50">Siguiente</a>
-                <a th:if="${currentPage + 1 < totalPages and monthlyFilter == null}"
-                   th:href="@{/products(page=${currentPage + 1},lowStock=${lowStockOnly},includeOutOfStock=${includeOutOfStock},q=${q},providerId=${providerId},updateAgeFilter=${updateAgeFilter},productId=${focusProductId})}"
+                <a th:if="${currentPage + 1 < totalPages}"
+                   th:href="@{/products(page=${currentPage + 1},lowStock=${lowStockOnly},includeOutOfStock=${includeOutOfStock},q=${q},providerId=${providerId},stock=${priceFilter != null ? priceFilter.stock() : null},days=${priceFilter != null ? priceFilter.days() : null},priceList=${priceFilter != null ? priceFilter.priceList() : null},productId=${focusProductId})}"
                    class="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100">
                     Siguiente
                 </a>

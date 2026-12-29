@@ -49,7 +49,7 @@ class ProductImageExportControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "PRODUCT_READ")
+    @WithMockUser(authorities = {"ROLE_ADMIN", "PRODUCT_READ"})
     void downloadsZipWithAttachmentHeaders() throws Exception {
         doAnswer(invocation -> {
             invocation.getArgument(0, OutputStream.class).write(new byte[]{80, 75, 3, 4});
@@ -65,7 +65,7 @@ class ProductImageExportControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "PRODUCT_READ")
+    @WithMockUser(authorities = {"ROLE_ADMIN", "PRODUCT_READ"})
     void redirectsWithMessageWhenNoImagesExist() throws Exception {
         doThrow(new InvalidProductException("No hay imágenes de productos para exportar."))
                 .when(service).writeZip(any());
@@ -75,7 +75,7 @@ class ProductImageExportControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "PRODUCT_READ")
+    @WithMockUser(authorities = {"ROLE_ADMIN", "PRODUCT_READ"})
     void deletesTemporaryArchiveAndDoesNotSendPartialDownloadOnFailure() throws Exception {
         AtomicReference<Path> temporaryFile = new AtomicReference<>();
         doAnswer(invocation -> {

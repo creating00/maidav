@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -134,13 +135,24 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("select p from Product p where p.id in :ids order by p.id")
     List<Product> lockProducts(@Param("ids") List<Long> ids);
 
-    @Query("select p.id from Product p where p.active = true and (:providerId is null or p.provider.id = :providerId)")
-    List<Long> findActiveIds(@Param("providerId") Long providerId);
-
-    String PENDING_PRICE_FILTER = """
+    String CATALOG_PRICE_FILTER = """
             from products p
             join providers provider on provider.id = p.provider_id
+            cross join lateral (
+                select cast(max(adjustment.created_at) filter (where
+                        adjustment.scope in ('ALL', 'WHOLESALE') and
+                        coalesce(item.previous_price_wholesale <> item.new_price_wholesale,
+                                 item.previous_price_wholesale_net <> item.new_price_wholesale_net, false)) as date) as wholesale_date,
+                       cast(max(adjustment.created_at) filter (where
+                        adjustment.scope in ('ALL', 'RETAIL') and
+                        coalesce(item.previous_price_retail <> item.new_price_retail,
+                                 item.previous_price_retail_net <> item.new_price_retail_net, false)) as date) as retail_date
+                from product_price_adjustment_items item
+                join product_price_adjustments adjustment on adjustment.id = item.adjustment_id
+                where item.product_id = p.id and adjustment.undone = false
+            ) dates
             where p.active = true
+              and (:lowStock = false or p.stock_available <= p.stock_min)
               and (:stock = 'ALL' or (:stock = 'IN_STOCK' and p.stock_available > 0)
                                   or (:stock = 'OUT_OF_STOCK' and p.stock_available <= 0))
               and (cast(:providerId as bigint) is null or p.provider_id = :providerId)
@@ -149,25 +161,28 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                    or lower(unaccent(coalesce(p.barcode, ''))) like :term
                    or lower(unaccent(p.description)) like :term
                    or lower(unaccent(provider.name)) like :term)
-              and (p.created_at < :periodStart or p.created_at >= :periodEnd)
-              and not exists (
-                  select 1 from product_price_adjustment_items item
-                  join product_price_adjustments adjustment on adjustment.id = item.adjustment_id
-                  where item.product_id = p.id and adjustment.undone = false
-                    and adjustment.created_at >= :periodStart and adjustment.created_at < :periodEnd
-                    and adjustment.scope in ('ALL', :scope)
-                    and case when :scope = 'RETAIL' then
-                         coalesce(item.previous_price_retail_net <> item.new_price_retail_net,
-                                  adjustment.adjustment_type <> 'MANUAL')
-                        else coalesce(item.previous_price_wholesale_net <> item.new_price_wholesale_net,
-                                      adjustment.adjustment_type <> 'MANUAL') end
-              )
+              and (:allAges or (:scope <> 'WHOLESALE' and coalesce(dates.retail_date, cast(p.created_at as date)) <= :cutoff)
+                            or (:scope <> 'RETAIL' and coalesce(dates.wholesale_date, cast(p.created_at as date)) <= :cutoff))
             """;
 
-    @Query(value = "select p.id " + PENDING_PRICE_FILTER + " order by p.id",
-            countQuery = "select count(*) " + PENDING_PRICE_FILTER, nativeQuery = true)
-    Page<Long> findPendingPriceIds(@Param("scope") String scope, @Param("stock") String stock,
-                                   @Param("term") String term, @Param("providerId") Long providerId,
-                                   @Param("periodStart") LocalDateTime periodStart,
-                                   @Param("periodEnd") LocalDateTime periodEnd, Pageable pageable);
+    @Query(value = """
+            select p.id, dates.wholesale_date as "wholesaleDate", dates.retail_date as "retailDate"
+            """ + CATALOG_PRICE_FILTER + " order by p.id",
+            countQuery = "select count(*) " + CATALOG_PRICE_FILTER, nativeQuery = true)
+    Page<CatalogPriceDates> findCatalogPriceDates(@Param("scope") String scope, @Param("stock") String stock,
+                                                @Param("lowStock") boolean lowStock, @Param("term") String term,
+                                                @Param("providerId") Long providerId, @Param("allAges") boolean allAges,
+                                                @Param("cutoff") LocalDate cutoff, Pageable pageable);
+
+    @Query(value = "select p.id " + CATALOG_PRICE_FILTER + " and p.id in (:ids) order by p.id", nativeQuery = true)
+    List<Long> findMatchingCatalogPriceIds(@Param("scope") String scope, @Param("stock") String stock,
+                                          @Param("lowStock") boolean lowStock, @Param("term") String term,
+                                          @Param("providerId") Long providerId, @Param("allAges") boolean allAges,
+                                          @Param("cutoff") LocalDate cutoff, @Param("ids") List<Long> ids);
+
+    interface CatalogPriceDates {
+        Long getId();
+        LocalDate getWholesaleDate();
+        LocalDate getRetailDate();
+    }
 }
