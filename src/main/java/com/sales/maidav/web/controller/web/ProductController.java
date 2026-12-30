@@ -8,16 +8,21 @@ import com.sales.maidav.model.settings.CompanySettings;
 import com.sales.maidav.service.client.ClientService;
 import com.sales.maidav.service.product.DuplicateProductCodeException;
 import com.sales.maidav.service.product.InvalidProductException;
+import com.sales.maidav.service.product.CatalogPriceFilter;
+import com.sales.maidav.service.product.CatalogPriceRow;
+import com.sales.maidav.service.product.PriceAdjustmentPreview;
 import com.sales.maidav.service.product.ProductService;
 import com.sales.maidav.service.product.ProviderService;
 import com.sales.maidav.service.settings.CompanySettingsService;
 import com.sales.maidav.service.export.ExportDocumentService;
+import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.WebDataBinder;
@@ -39,6 +44,7 @@ import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Controller
@@ -47,6 +53,9 @@ import java.util.UUID;
 public class ProductController {
 
     private static final int PRODUCT_PAGE_SIZE = 15;
+    private static final String PRICE_PREVIEW_SESSION_ATTRIBUTE = ProductController.class.getName() + ".pricePreview";
+
+    private record PriceConfirmation(UUID token, PriceAdjustmentPreview preview) {}
 
     @InitBinder
     public void initBinder(WebDataBinder binder) {
@@ -120,31 +129,59 @@ public class ProductController {
                        @RequestParam(required = false) Boolean includeOutOfStock,
                        @RequestParam(required = false) String q,
                        @RequestParam(required = false) Long providerId,
-                       @RequestParam(required = false) String updateAgeFilter,
-                       @RequestParam(defaultValue = "0") Integer page,
+                       @RequestParam(defaultValue = "0") int page,
                        @RequestParam(required = false) Long productId,
-                       Model model) {
-        int safePage = page == null || page < 0 ? 0 : page;
+                       @RequestParam(required = false) CatalogPriceFilter.Stock stock,
+                       @RequestParam(required = false) Integer days,
+                       @RequestParam(required = false) PriceAdjustmentScope priceList, Model model) {
         boolean showOutOfStock = Boolean.TRUE.equals(includeOutOfStock);
-        Page<Product> productsPage = productService.findPageForListing(
-                Boolean.TRUE.equals(lowStock),
-                showOutOfStock,
-                q,
-                providerId,
-                updateAgeFilter,
-                PageRequest.of(
-                        safePage,
-                        PRODUCT_PAGE_SIZE,
-                        Sort.by(Sort.Order.asc("id"))
-                )
-        );
-        if (Boolean.TRUE.equals(lowStock)) {
-            model.addAttribute("lowStockOnly", true);
+        boolean lowStockOnly = Boolean.TRUE.equals(lowStock);
+        PageRequest pageable = catalogPage(page);
+        Page<Product> productsPage;
+        if (isAdmin()) {
+            CatalogPriceFilter filter = new CatalogPriceFilter(lowStockOnly,
+                    stock == null && showOutOfStock ? CatalogPriceFilter.Stock.OUT_OF_STOCK : stock, q, providerId, days, priceList);
+            Page<CatalogPriceRow> pricePage = productService.findCatalogPrices(filter, pageable);
+            Map<Long, CatalogPriceRow> dates = new HashMap<>();
+            pricePage.forEach(row -> dates.put(row.product().getId(), row));
+            model.addAttribute("priceDates", dates);
+            model.addAttribute("priceFilter", filter);
+            productsPage = pricePage.map(CatalogPriceRow::product);
+        } else {
+            productsPage = productService.findPageForListing(lowStockOnly, showOutOfStock, q, providerId,
+                    null, pageable.withSort(Sort.by("id")));
         }
+        model.addAttribute("lowStockOnly", lowStockOnly);
         model.addAttribute("includeOutOfStock", showOutOfStock);
         model.addAttribute("q", q);
         model.addAttribute("providerId", providerId);
-        model.addAttribute("updateAgeFilter", updateAgeFilter);
+        model.addAttribute("focusProductId", productId);
+        return renderListing(productsPage, model);
+    }
+
+    @GetMapping("/pending-prices")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('PRODUCT_READ')")
+    public String pendingPrices(@RequestParam(required = false) String q,
+                                @RequestParam(required = false) Long providerId, RedirectAttributes redirectAttributes) {
+        redirectAttributes.addAttribute("q", q);
+        redirectAttributes.addAttribute("providerId", providerId);
+        return "redirect:/products";
+    }
+
+    private PageRequest catalogPage(int page) {
+        return PageRequest.of(Math.max(0, page), PRODUCT_PAGE_SIZE);
+    }
+
+    private boolean isAdmin() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+    }
+
+    private String renderListing(Page<Product> productsPage, Model model) {
+        if (model.getAttribute("pricePreview") instanceof PriceAdjustmentPreview preview) {
+            model.addAttribute("selectedPriceIds", preview.rows().stream().map(PriceAdjustmentPreview.Row::productId).toList());
+        }
         model.addAttribute("products", productsPage.getContent());
         model.addAttribute("productPage", productsPage);
         model.addAttribute("currentPage", productsPage.getNumber());
@@ -152,19 +189,85 @@ public class ProductController {
         model.addAttribute("pageSize", PRODUCT_PAGE_SIZE);
         model.addAttribute("providers", providerService.findAll());
         model.addAttribute("clients", clientService.findAll());
-        model.addAttribute("adjustmentTypes", PriceAdjustmentType.values());
-        List<ProductPriceAdjustment> adjustments = productService.findRecentAdjustments();
-        model.addAttribute("adjustments", adjustments);
-        model.addAttribute("adjustmentProductCodes", productService.findAdjustmentProductCodes(
-                adjustments.stream().map(ProductPriceAdjustment::getId).toList()
-        ));
-        model.addAttribute("focusProductId", productId);
+        if (isAdmin()) {
+            List<ProductPriceAdjustment> adjustments = productService.findRecentAdjustments();
+            model.addAttribute("adjustments", adjustments);
+            model.addAttribute("adjustmentProductCodes", productService.findAdjustmentProductCodes(
+                    adjustments.stream().map(ProductPriceAdjustment::getId).toList()));
+        }
         model.addAttribute("calculatorConfig", buildCalculatorConfig());
         return "pages/products/index";
     }
 
+    @PostMapping("/price-adjustments/preview")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('PRODUCT_READ') and hasAuthority('PRODUCT_UPDATE')")
+    public String previewPriceAdjustment(@ModelAttribute CatalogPriceFilter filter,
+                                         @RequestParam(defaultValue = "0") int page,
+                                         @RequestParam(required = false) List<Long> productIds,
+                                         @RequestParam PriceAdjustmentScope scope,
+                                         @RequestParam PriceAdjustmentType type,
+                                         @RequestParam BigDecimal percentage, HttpSession session,
+                                         RedirectAttributes redirectAttributes) {
+        redirectPriceFilters(filter, page, redirectAttributes);
+        try {
+            PriceAdjustmentPreview preview = productService.previewPriceAdjustment(filter, Math.max(0, page),
+                    productIds, scope, type, percentage);
+            UUID token = UUID.randomUUID();
+            synchronized (session) {
+                session.setAttribute(PRICE_PREVIEW_SESSION_ATTRIBUTE, new PriceConfirmation(token, preview));
+            }
+            redirectAttributes.addFlashAttribute("priceConfirmationToken", token);
+            redirectAttributes.addFlashAttribute("pricePreview", preview);
+        } catch (InvalidProductException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+        }
+        return "redirect:/products";
+    }
+
+    @PostMapping("/price-adjustments/confirm")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('PRODUCT_READ') and hasAuthority('PRODUCT_UPDATE')")
+    public String confirmPriceAdjustment(@RequestParam UUID token, HttpSession session,
+                                         RedirectAttributes redirectAttributes) {
+        PriceConfirmation confirmation;
+        synchronized (session) {
+            confirmation = (PriceConfirmation) session.getAttribute(PRICE_PREVIEW_SESSION_ATTRIBUTE);
+            if (confirmation == null || !confirmation.token().equals(token)) {
+                redirectAttributes.addFlashAttribute("errorMessage", "La vista previa ya no está disponible. Vuelva a revisar el ajuste.");
+                return "redirect:/products";
+            }
+            session.removeAttribute(PRICE_PREVIEW_SESSION_ATTRIBUTE);
+        }
+        PriceAdjustmentPreview preview = confirmation.preview();
+        try {
+            long updated = productService.applyPriceAdjustment(preview);
+            redirectAttributes.addFlashAttribute("successMessage", "Precios actualizados: " + updated + " producto(s).");
+            redirectAttributes.addFlashAttribute("clearPriceSelection", true);
+            redirectPriceFilters(preview.filter(), 0, redirectAttributes);
+        } catch (InvalidProductException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+            redirectPriceFilters(preview.filter(), preview.page(), redirectAttributes);
+        }
+        return "redirect:/products";
+    }
+
+    private void redirectPriceFilters(CatalogPriceFilter filter, int page, RedirectAttributes redirectAttributes) {
+        redirectAttributes.addAttribute("stock", filter.stock().name());
+        redirectAttributes.addAttribute("days", filter.days());
+        redirectAttributes.addAttribute("priceList", filter.priceList().name());
+        redirectAttributes.addAttribute("page", page);
+        if (filter.lowStock()) {
+            redirectAttributes.addAttribute("lowStock", true);
+        }
+        if (filter.q() != null && !filter.q().isBlank()) {
+            redirectAttributes.addAttribute("q", filter.q());
+        }
+        if (filter.providerId() != null) {
+            redirectAttributes.addAttribute("providerId", filter.providerId());
+        }
+    }
+
     @GetMapping("/price-list/export")
-    @PreAuthorize("hasAuthority('PRODUCT_READ')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('PRODUCT_READ')")
     public ResponseEntity<byte[]> exportPriceList(@RequestParam ExportDocumentService.PriceListType type,
                                                   @RequestParam ExportDocumentService.ExportFormat format) {
         byte[] document = exportDocumentService.productPrices(
@@ -291,27 +394,8 @@ public class ProductController {
         return "redirect:/products";
     }
 
-    @PostMapping("/bulk-increase")
-    @PreAuthorize("hasAuthority('PRODUCT_UPDATE')")
-    public String bulkIncrease(@RequestParam BigDecimal percentage,
-                               @RequestParam(required = false) Long providerId,
-                               @RequestParam(defaultValue = "INCREASE") PriceAdjustmentType adjustmentType,
-                               @RequestParam(defaultValue = "ALL") PriceAdjustmentScope scope,
-                               RedirectAttributes redirectAttributes) {
-        try {
-            long updated = productService.bulkAdjustPrices(percentage, providerId, adjustmentType, scope);
-            redirectAttributes.addFlashAttribute("successMessage", "Precios actualizados: " + updated + " producto(s)");
-        } catch (InvalidProductException ex) {
-            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
-        }
-        if (providerId != null) {
-            return "redirect:/products?providerId=" + providerId;
-        }
-        return "redirect:/products";
-    }
-
     @PostMapping("/adjustments/{id}/undo")
-    @PreAuthorize("hasAuthority('PRODUCT_UPDATE')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('PRODUCT_READ') and hasAuthority('PRODUCT_UPDATE')")
     public String undoAdjustment(@PathVariable Long id,
                                  RedirectAttributes redirectAttributes) {
         try {
@@ -340,7 +424,7 @@ public class ProductController {
                 "barcode", product.getBarcode(),
                 "productCode", product.getProductCode(),
                 "description", product.getDescription(),
-                "imagePath", product.getImagePath(),
+                "imagePath", Objects.toString(product.getImagePath(), ""),
                 "stockAvailable", product.getStockAvailable(),
                 "priceRetail", product.getPriceRetail(),
                 "costAmount", resolveProductCost(product),

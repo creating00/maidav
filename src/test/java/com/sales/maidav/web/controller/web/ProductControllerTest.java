@@ -10,6 +10,9 @@ import com.sales.maidav.service.export.ExportDocumentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
@@ -47,14 +50,16 @@ class ProductControllerTest {
         productController = new ProductController(productService, providerService, companySettingsService, clientService, exportDocumentService);
     }
 
-    @Test
-    void lookupBarcodeReturnsProductPayload() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "/uploads/products/demo.png")
+    void lookupBarcodeReturnsProductPayload(String imagePath) {
         Product product = new Product();
         product.setId(25L);
         product.setBarcode("7791234567890");
         product.setProductCode("P-25");
         product.setDescription("Producto Demo");
-        product.setImagePath("/uploads/products/demo.png");
+        product.setImagePath(imagePath);
         product.setStockAvailable(12);
         product.setPriceRetail(new BigDecimal("150.00"));
         product.setCost(new BigDecimal("100.00"));
@@ -69,7 +74,7 @@ class ProductControllerTest {
                 .containsEntry("barcode", "7791234567890")
                 .containsEntry("productCode", "P-25")
                 .containsEntry("description", "Producto Demo")
-                .containsEntry("imagePath", "/uploads/products/demo.png")
+                .containsEntry("imagePath", imagePath == null ? "" : imagePath)
                 .containsEntry("stockAvailable", 12)
                 .containsEntry("priceRetail", new BigDecimal("150.00"))
                 .containsEntry("baseAmount", new BigDecimal("121.00"));
@@ -82,11 +87,10 @@ class ProductControllerTest {
                 .thenReturn(new PageImpl<>(List.of()));
         when(providerService.findAll()).thenReturn(List.of());
         when(clientService.findAll()).thenReturn(List.of());
-        when(productService.findRecentAdjustments()).thenReturn(List.of());
 
         ExtendedModelMap model = new ExtendedModelMap();
 
-        String view = productController.list(null, null, null, null, null, 0, null, model);
+        String view = productController.list(null, null, null, null, 0, null, null, null, null, model);
 
         assertThat(view).isEqualTo("pages/products/index");
         assertThat(model.get("includeOutOfStock")).isEqualTo(false);
@@ -100,11 +104,10 @@ class ProductControllerTest {
                 .thenReturn(new PageImpl<>(List.of()));
         when(providerService.findAll()).thenReturn(List.of());
         when(clientService.findAll()).thenReturn(List.of());
-        when(productService.findRecentAdjustments()).thenReturn(List.of());
 
         ExtendedModelMap model = new ExtendedModelMap();
 
-        productController.list(null, true, "mesa", null, null, 0, null, model);
+        productController.list(null, true, "mesa", null, 0, null, null, null, null, model);
 
         assertThat(model.get("includeOutOfStock")).isEqualTo(true);
         verify(productService).findPageForListing(eq(false), eq(true), eq("mesa"), eq(null), eq(null), any(PageRequest.class));

@@ -22,7 +22,10 @@ public interface ProductService {
     List<Product> findLowStock();
     Product findByBarcode(String barcode);
     Page<Product> findPageForListing(boolean lowStock, boolean includeOutOfStock, String q, Long providerId, String updateAgeFilter, Pageable pageable);
-    long bulkAdjustPrices(BigDecimal percentage, Long providerId, PriceAdjustmentType adjustmentType, PriceAdjustmentScope scope);
+    Page<CatalogPriceRow> findCatalogPrices(CatalogPriceFilter filter, Pageable pageable);
+    PriceAdjustmentPreview previewPriceAdjustment(CatalogPriceFilter filter, int page, List<Long> ids,
+                                                 PriceAdjustmentScope scope, PriceAdjustmentType type, BigDecimal percentage);
+    long applyPriceAdjustment(PriceAdjustmentPreview preview);
     List<ProductPriceAdjustment> findRecentAdjustments();
     Map<Long, String> findAdjustmentProductCodes(List<Long> adjustmentIds);
     void undoAdjustment(Long adjustmentId);
